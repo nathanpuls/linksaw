@@ -47,7 +47,7 @@ The Mac app is the current interaction reference, but not a pixel-for-pixel temp
 - Private API responses use `Cache-Control: no-store`, and the launcher does not persist a local snippet cache.
 - The maintained React browser client lives at `https://linksaw.com/home` and uses the same Worker, OAuth client, user records, sessions table, snippets table, and D1 database as desktop. The frozen former vanilla client lives at `https://vanilla.linksaw.com/home` and points to that same live production data for direct comparisons. Changes made in either client affect the same snippets. Legacy `/app` links permanently redirect to the corresponding React `/home` view.
 - `https://linksaw.com/login` starts the Google flow. Browser sessions use a Secure, HttpOnly cookie; desktop sessions continue to use the verifier exchange and native credential storage.
-- A standalone, indexable static marketing page lives at the site root. It uses the Mac app icon for its favicon and page logo, offers **Continue with Google**, and redirects an already signed-in browser to `/home/` at the Worker layer. `/?website=1` deliberately keeps the marketing page visible and changes the primary action to **Open Linksaw**.
+- The root homepage now hosts LinkSaw, a standalone, localStorage-only notebook. The previous marketing homepage is archived at `web/archive/index.html` and remains accessible at `https://linksaw.com/?website=1` after deployment. The authenticated snippets app at `/home/`, its API, and all existing clients and data are unchanged. The notebook is separate from snippet storage.
 - The former sheet-driven homepage code remains archived in the `LINKSAW` Google Sheet with a dated note pointing to `web/index.html` as the live source.
 
 ### Data model

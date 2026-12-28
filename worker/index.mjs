@@ -369,7 +369,9 @@ export async function handle(request, env) {
   }
 
   if (isWebHost && request.method === "GET" && url.pathname === "/") {
-    return env.ASSETS.fetch(new Request("https://linksaw.com/", request));
+    // Keep the former marketing homepage available at the established website URL.
+    const assetPath = url.searchParams.get("website") === "1" ? "/archive/" : "/";
+    return env.ASSETS.fetch(new Request(`https://linksaw.com${assetPath}`, request));
   }
   if (isWebHost && ["GET", "HEAD"].includes(request.method) && url.pathname === "/privacy/") {
     return Response.redirect("https://linksaw.com/privacy", 308);

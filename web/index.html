@@ -1,25 +1,313 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Linksaw — Cut to the Paste</title>
-  <meta name="description" content="Save, find, and use snippets, notes, and links wherever you are."><meta name="robots" content="index,follow"><meta name="theme-color" content="#ffffff">
-  <link rel="canonical" href="https://linksaw.com/"><link rel="icon" href="/icon.png" type="image/png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <meta property="og:type" content="website"><meta property="og:site_name" content="Linksaw"><meta property="og:title" content="Linksaw — Cut to the Paste"><meta property="og:description" content="Save, find, and use snippets, notes, and links wherever you are."><meta property="og:url" content="https://linksaw.com/"><meta property="og:image" content="https://linksaw.com/icon.png">
-  <style>
-    :root{color-scheme:light;--ink:#171717;--muted:#737373;--line:#e7e7e5;--soft:#f5f5f4}*{box-sizing:border-box}html{scroll-behavior:smooth}html,body{margin:0;min-height:100%}body{background:#fff;color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,a{font:inherit}.hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px;text-align:center}.logo{display:block;width:108px;height:auto;margin-bottom:30px}h1{margin:0;font-size:42px;line-height:1;letter-spacing:-1.8px;font-weight:650}.tagline{margin-top:25px;color:#777b84;font-size:13px;font-weight:500;letter-spacing:.32em}.description{margin:46px auto 0;color:#555;font-size:18px;line-height:1.65}.login{display:inline-flex;align-items:center;justify-content:center;gap:9px;margin-top:42px;padding:12px 19px;border:1px solid #d8d8d8;border-radius:999px;color:var(--ink);background:#fff;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;transition:background .15s ease}.login:hover{background:#f5f5f3}.login:focus-visible,.platform:focus-visible,.contact-email:focus-visible,.footer-links a:focus-visible,.footer-links button:focus-visible,.legal-close:focus-visible{outline:2px solid var(--ink);outline-offset:3px}.google-g{width:18px;height:18px;display:block;flex:0 0 18px}.section,footer{width:min(760px,calc(100% - 48px));margin:0 auto}.section{padding:120px 0}.section h2{margin:0 0 22px;font-size:30px;line-height:1.15;letter-spacing:-.8px;font-weight:650}.linksaw-demo{display:grid;grid-template-columns:210px 1fr;height:390px;margin-top:48px;border:1px solid #e5e5e2;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 18px 55px #0000000b}.demo-sidebar{position:relative;padding:15px 10px 48px;border-right:1px solid #ededeb}.demo-search-row{display:flex;align-items:center;gap:8px;padding:7px 6px 13px;color:#8a8a86;font-size:13px}.demo-search-row svg{width:14px;height:14px}.demo-plus{margin-left:auto}.demo-list{display:flex;flex-direction:column;gap:3px}.demo-row{padding:9px;border-radius:8px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;transition:background .15s ease}.demo-row:hover,.demo-row.selected{background:#f1f1ef}.demo-row.selected{font-weight:600}.demo-account{position:absolute;left:14px;bottom:13px;display:flex;align-items:center;gap:8px;color:#555;font-size:11px}.demo-account img{width:20px;height:20px;object-fit:contain}.demo-viewer{position:relative;padding:18px 28px}.demo-viewer-actions{position:absolute;right:20px;top:17px;display:flex;gap:24px;color:#7d7d7a}.demo-viewer-actions svg{width:20px;height:20px}.demo-content{max-width:470px;margin:38px auto 0}.demo-title{margin-bottom:26px;font-size:14px;font-weight:600}.demo-content p{margin:0 0 18px;color:#333;font-size:13px;line-height:1.65}.platforms{display:flex;flex-wrap:wrap;gap:10px;margin-top:34px}.platform{display:inline-flex;align-items:center;gap:7px;padding:9px 13px;border:1px solid #dededb;border-radius:999px;color:#444;font-size:13px;text-decoration:none;cursor:pointer;transition:background .15s ease,transform .15s ease}.platform:hover{background:#f5f5f3;transform:translateY(-1px)}.platform svg,.contact-email svg{width:16px;height:16px}.contact-section{padding-top:90px;padding-bottom:90px}.contact-email{display:inline-flex;align-items:center;gap:9px;margin-top:8px;color:var(--ink);font-size:16px;text-decoration:none}.contact-email:hover{text-decoration:underline}footer{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:40px 0 56px;color:#999;font-size:12px}.footer-links{display:flex;gap:18px}.footer-links a,.footer-links button{border:0;padding:0;color:#888;background:none;text-decoration:none;cursor:pointer}.footer-links a:hover,.footer-links button:hover{color:var(--ink)}.legal-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.22)}.legal-backdrop[hidden]{display:none}.legal-modal{position:relative;width:min(680px,100%);max-height:min(760px,88vh);overflow:hidden;border:1px solid #e4e4e1;border-radius:18px;background:#fff;box-shadow:0 24px 80px rgba(0,0,0,.18)}.legal-scroll{max-height:min(760px,88vh);overflow:auto;padding:42px 46px}.legal-scroll h2{margin:0 0 8px;font-size:27px}.legal-scroll h3{margin:30px 0 8px;font-size:15px}.legal-scroll p,.legal-scroll li{color:#555;font-size:14px;line-height:1.65}.legal-scroll ul{padding-left:20px}.legal-updated{margin-bottom:26px!important;color:#999!important;font-size:12px!important}.legal-close{position:absolute;right:15px;top:15px;z-index:2;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:50%;background:#f4f4f2;cursor:pointer}svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    @media(max-width:600px){.hero{padding:36px 20px}.logo{width:96px;height:96px}h1{font-size:36px}.tagline{font-size:12px;letter-spacing:.27em}.description{font-size:16px}.section,footer{width:min(100% - 40px,760px)}.section{padding:90px 0}.section h2{font-size:27px}.linksaw-demo{grid-template-columns:135px 1fr;height:350px;margin-top:36px}.demo-sidebar{padding-left:6px;padding-right:6px}.demo-row{padding:8px 7px;font-size:10px}.demo-search-row{font-size:11px}.demo-viewer{padding:15px}.demo-viewer-actions{right:13px;gap:16px}.demo-content{margin-top:40px}.demo-content p{font-size:11px}.demo-account{left:10px;font-size:9px}footer{align-items:flex-start}.legal-backdrop{padding:12px}.legal-modal,.legal-scroll{max-height:92vh}.legal-scroll{padding:38px 24px}}
-    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.login,.platform{transition:none}}
-    .login{gap:0;padding:0;border:0;background:transparent;transition:none}.login:hover{background:transparent}.google-sign-in-button{display:block;width:180px;height:40px}.login>span{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:10px 19px;border:1px solid #d8d8d8;border-radius:999px;background:#fff;font-size:14px;font-weight:600}.login:hover>span{background:#f5f5f3}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="A quiet, local-first notebook for notes and links.">
+<title>LinkSaw</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23252525'/%3E%3Cpath d='M10 8v16h14M15 12h8' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root { color-scheme: light dark; --paper:#fafaf9; --ink:#262626; --link:#3267a8; --internal:#466d67; --selection:#9cbcea66; }
+  @media(prefers-color-scheme:dark) {
+    :root { --paper:#171716; --ink:#e7e7e4; --link:#91b7f2; --internal:#a3c9bc; --selection:#648bc766; }
+  }
+  * { box-sizing:border-box; }
+  html { min-height:100%; background:var(--paper); }
+  body { margin:0; min-height:100vh; color:var(--ink); }
+  main { position:relative; width:min(100%, 780px); margin:0 auto; padding:clamp(24px, 8vh, 88px) clamp(22px, 5vw, 50px) 32px; }
+  .sheet { position:relative; min-height:calc(100vh - 132px); }
+  #mirror, #editor {
+    display:block; width:100%; margin:0; border:0; padding:0;
+    font:400 17px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    font-kerning:none; font-variant-ligatures:none; letter-spacing:normal;
+    white-space:pre-wrap; overflow-wrap:break-word; word-break:normal;
+    tab-size:4; text-align:start;
+  }
+  #mirror { min-height:inherit; padding-bottom:1px; pointer-events:none; }
+  #mirror .link { color:var(--link); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; }
+  #mirror .page { color:var(--internal); }
+  #editor { position:absolute; inset:0; height:100%; min-height:100%; resize:none; outline:none; overflow:hidden; background:transparent; color:transparent; caret-color:var(--ink); -webkit-text-fill-color:transparent; }
+  #editor::selection { background:var(--selection); color:transparent; }
+  #editor.hover-link { cursor:pointer; }
+  #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
+  #status:empty { display:none; }
+  @media (forced-colors:active) { #mirror { visibility:hidden; } #editor { color:CanvasText; -webkit-text-fill-color:CanvasText; } }
+</style>
 </head>
 <body>
-  <main>
-    <section class="hero" aria-labelledby="linksaw-title"><img class="logo" src="/icon.png" alt="Linksaw logo"><h1 id="linksaw-title">Linksaw</h1><div class="tagline">CUT TO THE PASTE</div><p class="description">Snippets, notes, and links.</p><a id="primary-cta" class="login" href="/login"><img class="google-sign-in-button" src="/google-sign-in-light-pill-2x.png" width="180" height="40" alt="Sign in with Google"></a></section>
-    <section class="section" aria-labelledby="product-heading"><h2 id="product-heading">Save · Find · Paste</h2><div class="linksaw-demo" aria-label="A simplified preview of Linksaw"><aside class="demo-sidebar"><div class="demo-search-row"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search</span><svg class="demo-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></div><div class="demo-list"><div class="demo-row">Weekend packing list</div><div class="demo-row selected">Follow-up email</div><div class="demo-row">Favorite restaurants</div><div class="demo-row">Wi-Fi instructions</div><div class="demo-row">Project ideas</div></div><div class="demo-account"><img src="/icon.png" alt=""><span>Linksaw</span></div></aside><div class="demo-viewer"><div class="demo-viewer-actions" aria-hidden="true"><svg viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><svg viewBox="0 0 24 24"><path d="M12 2v13m4-9-4-4-4 4M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/></svg><svg viewBox="0 0 24 24"><path d="M21.2 6.8a1 1 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8L2 21.4a.5.5 0 0 0 .6.6L7 20.7a2 2 0 0 0 .8-.5zM15 5l4 4"/></svg><svg viewBox="0 0 24 24"><path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m-6 5v6m4-6v6"/></svg></div><div class="demo-content"><div class="demo-title">Follow-up email</div><p>Hi — thanks again for your time today.</p><p>It was great talking with you. I wanted to follow up with the information we discussed and make sure you have everything you need.</p><p>Best,<br>Your name</p></div></div></div></section>
-    <section class="section" aria-labelledby="platform-heading"><h2 id="platform-heading">Linksaw, wherever you are.</h2><div class="platforms"><a class="platform" href="/home/"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>Web</a><a class="platform" href="/home/"><svg viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>Mobile</a><a class="platform" href="https://github.com/nathanpuls/linksaw"><svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Mac</a><a class="platform" href="https://github.com/nathanpuls/linksaw/tree/main/extension"><svg viewBox="0 0 24 24"><path d="M12.22 2h-4.4a2 2 0 0 0-2 2v4.4a2 2 0 1 1 0 3.2V16a2 2 0 0 0 2 2h4.4a2 2 0 1 0 3.2 0h4.4a2 2 0 0 0 2-2v-4.4a2 2 0 1 1 0-3.2V4a2 2 0 0 0-2-2h-4.4a2 2 0 1 1-3.2 0Z"/></svg>Chrome Extension</a></div></section>
-    <section class="section contact-section"><h2>Say hello.</h2><a class="contact-email" href="mailto:hello@linksaw.com"><svg viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 6L2 7"/></svg>hello@linksaw.com</a></section>
-  </main>
-  <footer><span>© 2026 Linksaw</span><span class="footer-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span></footer>
+<main>
+  <div class="sheet">
+    <div id="mirror" aria-hidden="true"></div>
+    <textarea id="editor" aria-label="LinkSaw note" autocomplete="off" autocapitalize="off" spellcheck="false" wrap="soft" disabled></textarea>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+</main>
+<script>
+(() => {
+  "use strict";
+
+  const KEY = "linksaw.notebook.v1";
+  const NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
+  const WELCOME = `Welcome to LinkSaw.
+
+Just type. Your notes save automatically in this browser.
+
+Type /news on its own line and press Enter to create or open a page. Click a page link to revisit it, or use /home to return.
+
+Write gmail.com, youtube.com, or any web address to make a clickable link. Alt/Option-click a link to edit it instead.
+
+To share a snapshot of all your pages, press Ctrl/⌘ + Shift + Enter and copy the address. Anyone with that URL can read its contents.
+
+Select all and delete this note to start fresh.`;
+
+  const editor = document.getElementById("editor");
+  const mirror = document.getElementById("mirror");
+  const status = document.getElementById("status");
+  let notebook = Object.create(null), current = "home", timer, routing = 0;
+  let tokens = [], pointer = null;
+  let storageWarning = "";
+
+  function flash(message, persistent = false) {
+    clearTimeout(timer);
+    status.textContent = message;
+    if (!persistent) timer = setTimeout(() => { status.textContent = storageWarning; }, 3500);
+  }
+
+  function normalize(data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid notebook");
+    const result = Object.create(null);
+    for (const [name, value] of Object.entries(data)) {
+      if (!NAME.test(name) || typeof value !== "string") throw Error("Invalid page");
+      result[name] = value;
+    }
+    if (!Object.hasOwn(result, "home")) result.home = "";
+    return result;
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(notebook));
+      if (storageWarning) { storageWarning = ""; status.textContent = ""; }
+    } catch {
+      storageWarning = "Unable to save locally. Keep this tab open or make a snapshot.";
+      flash(storageWarning, true);
+    }
+  }
+
+  function load() {
+    try {
+      const saved = localStorage.getItem(KEY);
+      return saved === null ? normalize({home:WELCOME}) : normalize(JSON.parse(saved));
+    } catch {
+      storageWarning = "Local storage is unavailable or unreadable.";
+      flash(storageWarning, true);
+      return normalize({home:WELCOME});
+    }
+  }
+
+  // Link detection uses text nodes, never user-controlled HTML.
+  const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w/@#-])[\/#][a-z0-9][a-z0-9_-]{0,79}(?![\w-])/gi;
+
+  function trimUrl(text) {
+    text = text.replace(/[.,;:!?]+$/g, "");
+    for (const [open, close] of [["(",")"],["[","]"],["{","}"]]) {
+      while (text.endsWith(close) && text.split(close).length > text.split(open).length) text = text.slice(0,-1);
+    }
+    return text;
+  }
+
+  function render() {
+    const value = editor.value, fragment = document.createDocumentFragment();
+    tokens = [];
+    let last = 0;
+    for (const match of value.matchAll(LINK)) {
+      const page = /^[/#]/.test(match[0]);
+      const label = page ? match[0] : trimUrl(match[0]);
+      if (!label) continue;
+      let destination;
+      if (page) destination = label.slice(1);
+      else {
+        try {
+          const url = new URL(/^https?:\/\//i.test(label) ? label : "https://" + label);
+          if (!["https:", "http:"].includes(url.protocol)) continue;
+          destination = url.href;
+        } catch { continue; }
+      }
+      fragment.append(document.createTextNode(value.slice(last, match.index)));
+      const span = document.createElement("span");
+      span.className = page ? "link page" : "link";
+      span.textContent = label;
+      fragment.append(span);
+      tokens.push({span, page, destination, start:match.index, end:match.index+label.length});
+      last = match.index+label.length;
+    }
+    fragment.append(document.createTextNode(value.slice(last) + "\u200b"));
+    mirror.replaceChildren(fragment);
+  }
+
+  function save() {
+    notebook[current] = editor.value;
+    persist();
+    render();
+    // An explicitly generated snapshot describes a fixed point in time.
+    if (location.hash.includes("?state=")) history.replaceState(null, "", pageUrl(current));
+  }
+
+  function pageUrl(name) {
+    return location.pathname + location.search + (name === "home" ? "" : "#" + encodeURIComponent(name));
+  }
+
+  function go(name) {
+    if (!NAME.test(name)) return;
+    if (name === current && !location.hash.includes("?state=")) return;
+    if (name === "home") location.hash = "";
+    else location.hash = encodeURIComponent(name);
+  }
+
+  function show(name) {
+    current = NAME.test(name) ? name : "home";
+    if (!Object.hasOwn(notebook,current)) { notebook[current] = ""; persist(); }
+    editor.value = notebook[current];
+    editor.disabled = false;
+    editor.setAttribute("aria-label", "LinkSaw — " + current);
+    document.title = current === "home" ? "LinkSaw" : current + " — LinkSaw";
+    render();
+    editor.setSelectionRange(editor.value.length,editor.value.length);
+    window.scrollTo(0,0);
+    if (!matchMedia("(pointer:coarse)").matches) editor.focus({preventScroll:true});
+  }
+
+  function parseRoute() {
+    const hash = location.hash.slice(1), separator = hash.indexOf("?");
+    let rawName = separator < 0 ? hash : hash.slice(0,separator);
+    try { rawName = decodeURIComponent(rawName); } catch { rawName = ""; }
+    const name = NAME.test(rawName) ? rawName : "home";
+    return {name, snapshot: separator < 0 ? null : new URLSearchParams(hash.slice(separator+1)).get("state")};
+  }
+
+  function base64url(bytes) {
+    let binary = "";
+    for(let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+    return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  }
+  function fromBase64url(value) {
+    if (!/^[a-z0-9_-]+$/i.test(value)) throw Error("Invalid snapshot");
+    return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")), c=>c.charCodeAt(0));
+  }
+  async function transform(bytes, stream) {
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  }
+  async function makeSnapshot() {
+    const bytes = new TextEncoder().encode(JSON.stringify(notebook));
+    let packed = "raw." + base64url(bytes);
+    if (typeof CompressionStream !== "undefined") {
+      const compressed = "gz." + base64url(await transform(bytes,new CompressionStream("gzip")));
+      if (compressed.length < packed.length) packed = compressed;
+    }
+    return packed;
+  }
+  async function unpack(snapshot) {
+    const [format, encoded, extra] = snapshot.split(".");
+    if (extra !== undefined || !encoded) throw Error("Invalid snapshot");
+    let bytes = fromBase64url(encoded);
+    if (format === "gz") bytes = await transform(bytes,new DecompressionStream("gzip"));
+    else if (format !== "raw") throw Error("Unknown snapshot format");
+    return normalize(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
+  }
+
+  async function route() {
+    const id = ++routing;
+    const {name,snapshot} = parseRoute();
+    if(snapshot) {
+      editor.disabled = true;
+      try {
+        const incoming = await unpack(snapshot);
+        if(id !== routing) return;
+        // Opening a snapshot intentionally replaces the local notebook.
+        notebook = incoming;
+        persist();
+        history.replaceState(null,"",pageUrl(name));
+      } catch {
+        if(id !== routing) return;
+        flash("Could not open this snapshot; your notes are unchanged.");
+        history.replaceState(null,"",pageUrl(name));
+      }
+    }
+    if(id === routing) show(name);
+  }
+
+  async function share() {
+    const page = current, revision = JSON.stringify(notebook);
+    try {
+      const packed = await makeSnapshot();
+      if(page !== current || revision !== JSON.stringify(notebook)) return;
+      const url = location.pathname + location.search + "#" + encodeURIComponent(page) + "?state=" + packed;
+      history.replaceState(null,"",url);
+      flash("Snapshot ready. Copy the address to share it.");
+    } catch { flash("Could not create a snapshot."); }
+  }
+
+  function openToken(token) {
+    if (!token) return;
+    if(token.page) go(token.destination);
+    else window.open(token.destination,"_blank","noopener,noreferrer");
+  }
+  function tokenAtPoint(x,y) {
+    return tokens.find(token => [...token.span.getClientRects()].some(rect =>
+      x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+    ));
+  }
+  editor.addEventListener("pointerdown",event => {
+    pointer = {x:event.clientX,y:event.clientY};
+  });
+  editor.addEventListener("pointermove",event => {
+    editor.classList.toggle("hover-link", !event.altKey && !!tokenAtPoint(event.clientX,event.clientY));
+  });
+  editor.addEventListener("click", event => {
+    const moved = pointer && Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y) > 6;
+    pointer = null;
+    if(event.altKey || event.shiftKey || moved || editor.selectionStart !== editor.selectionEnd) return;
+    openToken(tokenAtPoint(event.clientX,event.clientY));
+  });
+  editor.addEventListener("input", save);
+  editor.addEventListener("keydown",event => {
+    if(event.isComposing || event.key !== "Enter") return;
+    if((event.ctrlKey || event.metaKey) && event.shiftKey) {
+      event.preventDefault(); share(); return;
+    }
+    if (event.ctrlKey || event.metaKey) {
+      const position = editor.selectionStart;
+      const token = tokens.find(t=>position>=t.start && position<=t.end);
+      if(token) { event.preventDefault(); openToken(token); }
+      return;
+    }
+    if(event.shiftKey || event.altKey || editor.selectionStart !== editor.selectionEnd) return;
+    const pos = editor.selectionStart;
+    const lineStart = editor.value.lastIndexOf("\n",pos-1)+1;
+    const nextBreak = editor.value.indexOf("\n",pos);
+    const lineEnd = nextBreak < 0 ? editor.value.length : nextBreak;
+    const match = editor.value.slice(lineStart,lineEnd).trim().match(/^\/([a-z0-9][a-z0-9_-]{0,79})$/i);
+    if(match && pos === lineEnd) { event.preventDefault(); go(match[1]); }
+  });
+  window.addEventListener("hashchange",route);
+  window.addEventListener("storage",event=>{
+    if(event.key !== KEY || !event.newValue) return;
+    try {
+      notebook = normalize(JSON.parse(event.newValue));
+      if (editor.value !== (notebook[current] ?? "")) {
+        const pos = editor.selectionStart;
+        editor.value = notebook[current] ?? "";
+        render();
+        editor.setSelectionRange(Math.min(pos,editor.value.length),Math.min(pos,editor.value.length));
+      }
+    } catch { /* Ignore invalid writes from another tab. */ }
+  });
+
+  notebook = load();
+  persist();
+  route();
+})();
+</script>
 </body>
 </html>
