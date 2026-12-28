@@ -27,6 +27,18 @@
   #mirror { min-height:inherit; padding-bottom:1px; pointer-events:none; }
   #mirror .link { color:var(--link); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; }
   #mirror .page { color:var(--internal); }
+  /* Keep glyph advances identical to the transparent textarea, even on wrapped lines. */
+  #mirror .heading { -webkit-text-stroke:.85px currentColor; }
+  #mirror .subheading { -webkit-text-stroke:.55px currentColor; color:var(--internal); }
+  #mirror strong { font-weight:inherit; -webkit-text-stroke:.65px currentColor; }
+  #mirror em { font-style:oblique; }
+  #mirror .syntax { opacity:.45; -webkit-text-stroke:0; }
+  #mirror .bullet, #mirror .task { position:relative; color:transparent; -webkit-text-stroke:0; }
+  #mirror .bullet::after, #mirror .task::after { content:""; position:absolute; top:50%; transform:translateY(-50%); background:var(--internal); }
+  #mirror .bullet::after { left:0; width:6px; height:6px; border-radius:50%; }
+  #mirror .task::after { left:2px; width:16px; height:16px; border:1.5px solid var(--internal); border-radius:4px; background:none; }
+  #mirror .done .task::after { content:"✓"; font: bold 13px/16px system-ui; text-align:center; background:var(--internal); color:var(--paper); }
+  #mirror .done .item { opacity:.63; text-decoration:line-through; }
   #editor { position:absolute; inset:0; height:100%; min-height:100%; resize:none; outline:none; overflow:hidden; background:transparent; color:transparent; caret-color:var(--ink); -webkit-text-fill-color:transparent; }
   #editor::selection { background:var(--selection); color:transparent; }
   #editor.hover-link { cursor:pointer; }
@@ -121,32 +133,77 @@ Select all and delete this note to start fresh.`;
     return text;
   }
 
-  function render() {
-    const value = editor.value, fragment = document.createDocumentFragment();
-    tokens = [];
+  function span(parent, style, text = "") {
+    const node = document.createElement("span");
+    node.className = style;
+    node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+
+  function links(parent, text, offset) {
     let last = 0;
-    for (const match of value.matchAll(LINK)) {
+    for (const match of text.matchAll(LINK)) {
       const page = /^[/#]/.test(match[0]);
       const label = page ? match[0] : trimUrl(match[0]);
-      if (!label) continue;
-      let destination;
-      if (page) destination = label.slice(1);
-      else {
+      let destination = label.slice(1);
+      if (!page) {
         try {
           const url = new URL(/^https?:\/\//i.test(label) ? label : "https://" + label);
           if (!["https:", "http:"].includes(url.protocol)) continue;
           destination = url.href;
         } catch { continue; }
       }
-      fragment.append(document.createTextNode(value.slice(last, match.index)));
-      const span = document.createElement("span");
-      span.className = page ? "link page" : "link";
-      span.textContent = label;
-      fragment.append(span);
-      tokens.push({span, page, destination, start:match.index, end:match.index+label.length});
-      last = match.index+label.length;
+      parent.append(text.slice(last, match.index));
+      const node = span(parent, page ? "link page" : "link", label);
+      const start = offset + match.index;
+      tokens.push({span:node, page, destination, start, end:start+label.length});
+      last = match.index + label.length;
     }
-    fragment.append(document.createTextNode(value.slice(last) + "\u200b"));
+    parent.append(text.slice(last));
+  }
+
+  function inline(parent, text, offset) {
+    let last = 0;
+    for (const m of text.matchAll(/(?<!\*)(\*\*?)(?![\s*])([^*\n]*?[^\s*])\1(?!\*)/g)) {
+      links(parent, text.slice(last,m.index), offset+last);
+      span(parent, "syntax", m[1]);
+      const emphasis = document.createElement(m[1].length === 2 ? "strong" : "em");
+      links(emphasis, m[2], offset+m.index+m[1].length);
+      parent.append(emphasis);
+      span(parent, "syntax", m[1]);
+      last = m.index + m[0].length;
+    }
+    links(parent, text.slice(last), offset+last);
+  }
+
+  function render() {
+    const fragment = document.createDocumentFragment();
+    tokens = [];
+    let offset = 0;
+    for (const line of editor.value.split("\n")) {
+      if (offset) fragment.append("\n");
+      const heading = /^(#{1,2})[ \t]/.exec(line);
+      const task = /^- \[([ xX])\](?=\s|$)/.exec(line);
+      let parent = fragment, prefix = 0;
+      if (heading) {
+        parent = span(fragment, heading[1].length === 1 ? "heading" : "subheading");
+        span(parent, "syntax", heading[0]);
+        prefix = heading[0].length;
+      } else if (task) {
+        const row = span(fragment, task[1] === " " ? "todo" : "done");
+        const box = span(row, "task", task[0]);
+        tokens.push({span:box, task:true, start:offset, end:offset+5});
+        parent = span(row, "item");
+        prefix = 5;
+      } else if (line.startsWith("- ")) {
+        span(fragment, "bullet", "-");
+        prefix = 1;
+      }
+      inline(parent, line.slice(prefix), offset+prefix);
+      offset += line.length+1;
+    }
+    fragment.append("\u200b");
     mirror.replaceChildren(fragment);
   }
 
@@ -254,6 +311,16 @@ Select all and delete this note to start fresh.`;
 
   function openToken(token) {
     if (!token) return;
+    if (token.task) {
+      const h = edits(), i = token.start + 3;
+      h.undo.push(selection());
+      if (h.undo.length > 100) h.undo.shift();
+      h.redo.length = 0;
+      h.group = null;
+      editor.setRangeText(editor.value[i] === " " ? "x" : " ", i, i+1, "preserve");
+      save();
+      return;
+    }
     if(token.page) go(token.destination);
     else window.open(token.destination,"_blank","noopener,noreferrer");
   }
