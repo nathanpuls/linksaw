@@ -41,6 +41,7 @@
     <div id="mirror" aria-hidden="true"></div>
     <textarea id="editor" aria-label="Linksaw note" autocomplete="off" autocapitalize="off" spellcheck="false" wrap="soft" disabled></textarea>
   </div>
+  <a href="/help" title="Linksaw instructions" target="_blank" rel="noopener" style="color:inherit;font:13px system-ui">Help</a>
   <div id="status" role="status" aria-live="polite"></div>
 </main>
 <script>
@@ -224,6 +225,7 @@ Select all and delete this note to start fresh.`;
         const incoming = await unpack(snapshot);
         if(id !== routing) return;
         // Opening a snapshot intentionally replaces the local notebook.
+        histories.clear();
         notebook = incoming;
         persist();
       } catch {
@@ -273,9 +275,51 @@ Select all and delete this note to start fresh.`;
     if(event.altKey || event.shiftKey || moved || editor.selectionStart !== editor.selectionEnd) return;
     openToken(tokenAtPoint(event.clientX,event.clientY));
   });
-  editor.addEventListener("input", save);
+  const histories = new Map();
+  function edits() {
+    if (!histories.has(current)) histories.set(current, {undo:[], redo:[]});
+    return histories.get(current);
+  }
+  function selection() {
+    return [editor.value, editor.selectionStart, editor.selectionEnd];
+  }
+  function restore(redo) {
+    const h = edits();
+    const previous = (redo ? h.redo : h.undo).pop();
+    if (!previous) return;
+    (redo ? h.undo : h.redo).push(selection());
+    editor.value = previous[0];
+    editor.setSelectionRange(previous[1], previous[2]);
+    h.group = null;
+    save();
+  }
+  editor.addEventListener("beforeinput", event => {
+    const type = event.inputType;
+    if (type === "historyUndo" || type === "historyRedo") {
+      event.preventDefault();
+      restore(type === "historyRedo");
+      return;
+    }
+    const h = edits();
+    const [value,start,end] = selection();
+    const group = start === end && /^(insertText|deleteContentBackward|deleteContentForward)$/.test(type);
+    if (!group || h.group !== type || h.pos !== start || Date.now()-h.time > 750) {
+      h.undo.push([value,start,end]);
+      if (h.undo.length > 100) h.undo.shift();
+    }
+    h.group = group ? type : null;
+    h.time = Date.now();
+    h.redo.length = 0;
+  });
+  editor.addEventListener("input", () => { edits().pos = editor.selectionStart; save(); });
   editor.addEventListener("keydown",event => {
-    if(event.isComposing || event.key !== "Enter") return;
+    if (event.isComposing) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      restore(event.shiftKey);
+      return;
+    }
+    if (event.key !== "Enter") return;
     if (event.ctrlKey || event.metaKey) {
       const position = editor.selectionStart;
       const token = tokens.find(t=>position>=t.start && position<=t.end);
@@ -294,6 +338,7 @@ Select all and delete this note to start fresh.`;
   window.addEventListener("storage",event=>{
     if(event.key !== KEY || !event.newValue) return;
     try {
+      histories.clear();
       notebook = normalize(JSON.parse(event.newValue));
       updateAddress();
       if (editor.value !== (notebook[current] ?? "")) {

@@ -370,7 +370,18 @@ export async function handle(request, env) {
 
   if (isWebHost && ["GET", "HEAD"].includes(request.method) && url.pathname === "/") {
     if (url.searchParams.has("website")) return new Response("Not found", { status: 404 });
+    if (env.HOMEPAGE) {
+      try {
+        const page = await env.HOMEPAGE.get("index.html");
+        if (page) return new Response(request.method === "HEAD" ? null : page.body, {
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        });
+      } catch { /* Fall back to the bundled notebook during an R2 outage. */ }
+    }
     return env.ASSETS.fetch(new Request("https://linksaw.com/", request));
+  }
+  if (url.hostname === "linksaw.com" && ["/help", "/help/"].includes(url.pathname)) {
+    return env.ASSETS.fetch(new Request("https://linksaw.com/help/", request));
   }
   if (isWebHost && ["GET", "HEAD"].includes(request.method) && url.pathname === "/privacy/") {
     return Response.redirect("https://linksaw.com/privacy", 308);

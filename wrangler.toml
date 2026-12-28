@@ -104,3 +104,7 @@ binding = "DB"
 database_name = "linksaw-snippets"
 database_id = "35196b4d-a086-4053-b16b-6d78ef3f6028"
 migrations_dir = "worker/migrations"
+
+[[r2_buckets]]
+binding = "HOMEPAGE"
+bucket_name = "linksaw-homepage"
