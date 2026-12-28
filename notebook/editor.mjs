@@ -179,6 +179,10 @@ export function createEditor({go,change,flash}) {
   parent.addEventListener("pointerleave",hide);
   window.addEventListener("scroll",hide,true);
   window.addEventListener("blur",hide);
+  // Clicking a collapsed label must not put the native caret inside the widget.
+  parent.addEventListener("mousedown",event=>{
+    if (event.button === 0 && actionAt(event.target)?.pair) event.preventDefault();
+  },true);
   parent.addEventListener("pointerdown",event=>{
     pointer = {x:event.clientX,y:event.clientY,action:actionAt(event.target)};
   },true);
