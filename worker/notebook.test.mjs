@@ -33,3 +33,37 @@ test("notebook formats Markdown without changing the saved source or #page links
   editor.dispatchEvent(new KeyboardEvent("keydown", {key:"z",metaKey:true}));
   assert.equal(JSON.parse(localStorage.getItem("linksaw.notebook.v1")).home, source);
 });
+
+test("slash searches send only the activated line and hashes open local notes", t => {
+  const opened = [];
+  const dom = new JSDOM(readFileSync(new URL("../web/index.html", import.meta.url), "utf8"), {
+    url: "https://linksaw.com/", runScripts: "dangerously",
+    beforeParse(w) {
+      w.matchMedia = () => ({matches:true});
+      w.scrollTo = () => {};
+      w.open = (...args) => opened.push(args);
+    },
+  });
+  t.after(() => dom.window.close());
+  const {document, Event, KeyboardEvent, location} = dom.window;
+  const editor = document.querySelector("#editor");
+  function enter(line, shiftKey = false) {
+    editor.value = "private note\n" + line;
+    editor.dispatchEvent(new Event("input"));
+    editor.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter",shiftKey}));
+  }
+  for (const line of ["/", "# News", "https://example.com/news", "plain /text"]) enter(line);
+  enter("/news", true);
+  assert.equal(opened.length, 0);
+  enter("/C++ & café #1");
+  assert.equal(opened.length, 1);
+  const [href, target, flags] = opened[0];
+  const url = new URL(href);
+  assert.equal(url.origin + url.pathname, "https://www.google.com/search");
+  assert.equal(url.searchParams.get("q"), "C++ & café #1");
+  assert.equal(target, "_blank");
+  assert.equal(flags, "noopener,noreferrer");
+  enter("#news");
+  assert.equal(location.hash, "#news");
+  assert.equal(opened.length, 1);
+});

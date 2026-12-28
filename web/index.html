@@ -65,14 +65,18 @@
 
 Just type. Your notes save automatically in this browser.
 
-Type /news on its own line and press Enter to create or open a page. Click a page link to revisit it, or use /home to return.
+Type #news on its own line and press Enter to create or open a page. Click a page link to revisit it, or use #home to return.
+
+To search Google, type / followed by your search on its own line and press Enter. Try clicking this example:
+/best pizza in Chicago
 
 Write gmail.com, youtube.com, or any web address to make a clickable link. Alt/Option-click a link to edit it instead.
 
 Select all and delete this note to start fresh.`;
 
   // Upgrade only the untouched starter note, preserving personal edits.
-  const legacyWelcome = WELCOME.replace("Linksaw", "LinkSaw").replace(
+  const previousWelcome = WELCOME.replace(/Type #news[^]*?Chicago/, "Type /news on its own line and press Enter to create or open a page. Click a page link to revisit it, or use /home to return.");
+  const legacyWelcome = previousWelcome.replace("Linksaw", "LinkSaw").replace(
     "Select all and delete", "To share a snapshot of all your pages, press Ctrl/⌘ + Shift + Enter and copy the address. Anyone with that URL can read its contents.\n\nSelect all and delete"
   );
 
@@ -97,7 +101,7 @@ Select all and delete this note to start fresh.`;
       result[name] = value;
     }
     if (!Object.hasOwn(result, "home")) result.home = "";
-    if (result.home === legacyWelcome) result.home = WELCOME;
+    if (result.home === previousWelcome || result.home === legacyWelcome) result.home = WELCOME;
     return result;
   }
 
@@ -123,7 +127,7 @@ Select all and delete this note to start fresh.`;
   }
 
   // Link detection uses text nodes, never user-controlled HTML.
-  const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w/@#-])[\/#][a-z0-9][a-z0-9_-]{0,79}(?![\w-])/gi;
+  const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w/@#-])#[a-z0-9][a-z0-9_-]{0,79}(?![\w-])/gi;
 
   function trimUrl(text) {
     text = text.replace(/[.,;:!?]+$/g, "");
@@ -144,7 +148,7 @@ Select all and delete this note to start fresh.`;
   function links(parent, text, offset) {
     let last = 0;
     for (const match of text.matchAll(LINK)) {
-      const page = /^[/#]/.test(match[0]);
+      const page = match[0].startsWith("#");
       const label = page ? match[0] : trimUrl(match[0]);
       let destination = label.slice(1);
       if (!page) {
@@ -183,6 +187,18 @@ Select all and delete this note to start fresh.`;
     let offset = 0;
     for (const line of editor.value.split("\n")) {
       if (offset) fragment.append("\n");
+      // A search consumes only its own line. Keep the query local until activation.
+      const search = /^(\s*)\/(?!\/)(.*)$/.exec(line);
+      if (search && search[2].trim()) {
+        const start = offset + search[1].length;
+        const url = new URL("https://www.google.com/search");
+        url.searchParams.set("q", search[2].trim());
+        fragment.append(search[1]);
+        const node = span(fragment, "link search", line.slice(search[1].length));
+        tokens.push({span:node, search:true, destination:url.href, start, end:offset+line.length});
+        offset += line.length+1;
+        continue;
+      }
       const heading = /^(#{1,2})[ \t]/.exec(line);
       const task = /^- \[([ xX])\](?=\s|$)/.exec(line);
       let parent = fragment, prefix = 0;
@@ -397,8 +413,11 @@ Select all and delete this note to start fresh.`;
     const lineStart = editor.value.lastIndexOf("\n",pos-1)+1;
     const nextBreak = editor.value.indexOf("\n",pos);
     const lineEnd = nextBreak < 0 ? editor.value.length : nextBreak;
-    const match = editor.value.slice(lineStart,lineEnd).trim().match(/^\/([a-z0-9][a-z0-9_-]{0,79})$/i);
-    if(match && pos === lineEnd) { event.preventDefault(); go(match[1]); }
+    if (pos !== lineEnd) return;
+    const line = editor.value.slice(lineStart,lineEnd).trim();
+    const token = tokens.find(t => t.start >= lineStart && t.end <= lineEnd &&
+      (t.search || (t.page && line === "#" + t.destination)));
+    if (token) { event.preventDefault(); openToken(token); }
   });
   window.addEventListener("hashchange",route);
   window.addEventListener("storage",event=>{
