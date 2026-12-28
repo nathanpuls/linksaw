@@ -41,7 +41,6 @@
     <div id="mirror" aria-hidden="true"></div>
     <textarea id="editor" aria-label="Linksaw note" autocomplete="off" autocapitalize="off" spellcheck="false" wrap="soft" disabled></textarea>
   </div>
-  <a href="/help" title="Linksaw instructions" style="color:inherit;font:13px system-ui">Help</a>
   <div id="status" role="status" aria-live="polite"></div>
 </main>
 <script>
@@ -159,10 +158,6 @@ Select all and delete this note to start fresh.`;
   }
 
   function go(name) {
-    if (name.toLowerCase() === "help") {
-      location.assign("/help");
-      return;
-    }
     if (!NAME.test(name) || name === current) return;
     history.pushState({localPage:true}, "", "#" + encodeURIComponent(name));
     show(name);
@@ -222,10 +217,6 @@ Select all and delete this note to start fresh.`;
     const {name,snapshot} = parseRoute();
     clearTimeout(addressTimer);
     ++revision;
-    if (name.toLowerCase() === "help") {
-      location.replace("/help");
-      return;
-    }
     // Back and Forward select pages without importing outdated copies of the notebook.
     if(snapshot && !(history.state?.localPage && storageWarning === "")) {
       editor.disabled = true;
@@ -340,11 +331,6 @@ Select all and delete this note to start fresh.`;
     const nextBreak = editor.value.indexOf("\n",pos);
     const lineEnd = nextBreak < 0 ? editor.value.length : nextBreak;
     const match = editor.value.slice(lineStart,lineEnd).trim().match(/^\/([a-z0-9][a-z0-9_-]{0,79})$/i);
-    if (pos === lineEnd && /^#help$/i.test(editor.value.slice(lineStart,lineEnd).trim())) {
-      event.preventDefault();
-      go("help");
-      return;
-    }
     if(match && pos === lineEnd) { event.preventDefault(); go(match[1]); }
   });
   window.addEventListener("hashchange",route);

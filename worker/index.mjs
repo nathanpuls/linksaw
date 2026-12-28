@@ -381,7 +381,7 @@ export async function handle(request, env) {
     return env.ASSETS.fetch(new Request("https://linksaw.com/", request));
   }
   if (url.hostname === "linksaw.com" && ["/help", "/help/"].includes(url.pathname)) {
-    return env.ASSETS.fetch(new Request("https://linksaw.com/help/", request));
+    return Response.redirect("https://linksaw.com/", 302);
   }
   if (isWebHost && ["GET", "HEAD"].includes(request.method) && url.pathname === "/privacy/") {
     return Response.redirect("https://linksaw.com/privacy", 308);

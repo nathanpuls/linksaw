@@ -633,3 +633,11 @@ test("unknown paths and retired website links stay offline", async () => {
     assert.equal(response.status, 404);
   }
 });
+
+test("retired help addresses return to the notebook", async () => {
+  for (const path of ["/help", "/help/"]) {
+    const response = await handle(new Request("https://linksaw.com" + path), { DB: {} });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "https://linksaw.com/");
+  }
+});
