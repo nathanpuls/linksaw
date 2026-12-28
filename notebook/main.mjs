@@ -1,0 +1,177 @@
+import {createEditor} from "./editor.mjs";
+
+const KEY = "linksaw.notebook.v1";
+const NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
+const WELCOME = `Welcome to Linksaw.
+
+Just type. Your notes save automatically in this browser.
+
+Type #news on its own line and press Enter to create or open a page. Click a page link to revisit it, or use #home to return.
+
+To search Google, type / followed by your search on its own line and press Enter. Try clicking this example:
+/best pizza in Chicago
+
+Write gmail.com, youtube.com, or any web address to make a clickable link. Alt/Option-click a link to edit it instead.
+
+Select all and delete this note to start fresh.`;
+
+// Upgrade only the untouched starter note, preserving personal edits.
+const previousWelcome = WELCOME.replace(/Type #news[^]*?Chicago/, "Type /news on its own line and press Enter to create or open a page. Click a page link to revisit it, or use /home to return.");
+const legacyWelcome = previousWelcome.replace("Linksaw", "LinkSaw").replace(
+  "Select all and delete", "To share a snapshot of all your pages, press Ctrl/⌘ + Shift + Enter and copy the address. Anyone with that URL can read its contents.\n\nSelect all and delete"
+);
+
+const status = document.getElementById("status");
+let notebook = Object.create(null), current = "home", timer, routing = 0;
+let storageWarning = "";
+
+function flash(message, persistent = false) {
+  clearTimeout(timer);
+  status.textContent = message;
+  if (!persistent) timer = setTimeout(() => { status.textContent = storageWarning; }, 3500);
+}
+
+function normalize(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid notebook");
+  const result = Object.create(null);
+  for (const [name, value] of Object.entries(data)) {
+    if (!NAME.test(name) || typeof value !== "string") throw Error("Invalid page");
+    result[name] = value;
+  }
+  if (!Object.hasOwn(result, "home")) result.home = "";
+  if (result.home === previousWelcome || result.home === legacyWelcome) result.home = WELCOME;
+  return result;
+}
+
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(notebook));
+    if (storageWarning) { storageWarning = ""; status.textContent = ""; }
+  } catch {
+    storageWarning = "Unable to save locally. Keep this tab open or copy the address.";
+    flash(storageWarning, true);
+  }
+}
+
+function load() {
+  try {
+    const saved = localStorage.getItem(KEY);
+    return saved === null ? normalize({home:WELCOME}) : normalize(JSON.parse(saved));
+  } catch {
+    storageWarning = "Local storage is unavailable or unreadable.";
+    flash(storageWarning, true);
+    return normalize({home:WELCOME});
+  }
+}
+
+function go(name) {
+  if (!NAME.test(name) || name === current) return;
+  history.pushState({localPage:true}, "", "#" + encodeURIComponent(name));
+  show(name);
+}
+
+function show(name) {
+  current = NAME.test(name) ? name : "home";
+  if (!Object.hasOwn(notebook,current)) { notebook[current] = ""; persist(); }
+  editor.show(current, notebook[current]);
+  updateAddress();
+  window.scrollTo(0,0);
+}
+
+function parseRoute() {
+  const hash = location.hash.slice(1), separator = hash.indexOf("?");
+  let rawName = separator < 0 ? hash : hash.slice(0,separator);
+  try { rawName = decodeURIComponent(rawName); } catch { rawName = ""; }
+  const name = NAME.test(rawName) ? rawName : "home";
+  const params = new URLSearchParams(separator < 0 ? "" : hash.slice(separator+1));
+  return {name, snapshot: params.get("s") ?? params.get("state")};
+}
+
+function base64url(bytes) {
+  let binary = "";
+  for(let i=0;i<bytes.length;i+=8192) binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function fromBase64url(value) {
+  if (!/^[a-z0-9_-]+$/i.test(value)) throw Error("Invalid snapshot");
+  return Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")), c=>c.charCodeAt(0));
+}
+async function transform(bytes, stream) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+}
+async function makeSnapshot() {
+  const bytes = new TextEncoder().encode(JSON.stringify(notebook));
+  if (typeof CompressionStream === "undefined") return "raw." + base64url(bytes);
+  return "gz." + base64url(await transform(bytes,new CompressionStream("gzip")));
+}
+async function unpack(snapshot) {
+  const [format, encoded, extra] = snapshot.split(".");
+  if (extra !== undefined || !encoded) throw Error("Invalid snapshot");
+  let bytes = fromBase64url(encoded);
+  if (format === "gz") bytes = await transform(bytes,new DecompressionStream("gzip"));
+  else if (format !== "raw") throw Error("Unknown snapshot format");
+  return normalize(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
+}
+
+async function route() {
+  const id = ++routing;
+  const {name,snapshot} = parseRoute();
+  clearTimeout(addressTimer);
+  ++revision;
+  // Back and Forward select pages without importing outdated copies of the notebook.
+  if(snapshot && !(history.state?.localPage && storageWarning === "")) {
+    editor.lock();
+    try {
+      const incoming = await unpack(snapshot);
+      if(id !== routing) return;
+      // Opening a snapshot intentionally replaces the local notebook.
+      editor.reset();
+      notebook = incoming;
+      persist();
+    } catch {
+      if(id !== routing) return;
+      flash("Could not open this snapshot; your notes are unchanged.");
+    }
+  }
+  if(id === routing) show(name);
+}
+
+let addressTimer, revision = 0;
+function updateAddress() {
+  const version = ++revision;
+  clearTimeout(addressTimer);
+  addressTimer = setTimeout(async () => {
+    try {
+      const packed = await makeSnapshot();
+      if (version !== revision) return;
+      const hash = "#" + encodeURIComponent(current) + "?s=" + packed;
+      history.replaceState({localPage:true}, "", hash);
+      if (location.hash !== hash) throw Error("Address too long");
+    } catch {
+      if (version === revision) flash("Could not update the address. Keep this tab open.", true);
+    }
+  }, 80);
+}
+
+const editor = createEditor({
+  go, flash,
+  change(text) {
+    notebook[current] = text;
+    persist();
+    updateAddress();
+  },
+});
+
+window.addEventListener("hashchange",route);
+window.addEventListener("storage",event=>{
+  if(event.key !== KEY || !event.newValue) return;
+  try {
+    notebook = normalize(JSON.parse(event.newValue));
+    editor.sync(current,notebook[current] ?? "");
+    updateAddress();
+  } catch { /* Ignore invalid writes from another tab. */ }
+});
+
+notebook = load();
+persist();
+route();

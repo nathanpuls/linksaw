@@ -1,4 +1,5 @@
-import { cpSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { homepage } from "./build-home.mjs";
+import { writeFileSync, cpSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
@@ -12,6 +13,8 @@ cpSync(resolve(root, "web"), output, {
   recursive: true,
   filter: source => source !== resolve(root, "web/archive"),
 });
+
+writeFileSync(resolve(output,"index.html"), homepage());
 
 // The legacy app is intentionally copied from its frozen snapshot. Marketing,
 // policy, and shared brand assets continue to come from the maintained web tree.
