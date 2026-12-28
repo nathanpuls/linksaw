@@ -99,8 +99,8 @@ test("signed-out homepage is served directly as a static asset", async () => {
   assert.equal(assetUrl, "https://linksaw.com/");
 });
 
-test("homepage uses Google's official sign-in artwork without changing the login route", async () => {
-  const homepage = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+test("archived homepage uses Google's official sign-in artwork without changing the login route", async () => {
+  const homepage = readFileSync(new URL("../web/archive/index.html", import.meta.url), "utf8");
   const button = readFileSync(new URL("../web/google-sign-in-light-pill-2x.png", import.meta.url));
   assert.match(homepage, /id="primary-cta" class="login" href="\/login"/);
   assert.match(homepage, /<img class="google-sign-in-button" src="\/google-sign-in-light-pill-2x\.png" width="180" height="40" alt="Sign in with Google">/);
@@ -111,7 +111,7 @@ test("homepage uses Google's official sign-in artwork without changing the login
   assert.match(configuration, /pattern = "linksaw\.com\/google-sign-in-light-pill-2x\.png"/);
 });
 
-test("privacy and terms are dedicated public pages linked from the homepage", async () => {
+test("privacy and terms are dedicated public pages linked from the archived homepage", async () => {
   let assetUrl = "";
   const env = {
     DB: {},
@@ -129,7 +129,7 @@ test("privacy and terms are dedicated public pages linked from the homepage", as
   assert.equal(head.status, 308);
   assert.equal(head.headers.get("Location"), "https://linksaw.com/privacy");
 
-  const homepage = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const homepage = readFileSync(new URL("../web/archive/index.html", import.meta.url), "utf8");
   const privacy = readFileSync(new URL("../web/privacy/index.html", import.meta.url), "utf8");
   const terms = readFileSync(new URL("../web/terms/index.html", import.meta.url), "utf8");
   assert.match(homepage, /<h1 id="linksaw-title">Linksaw<\/h1>/);
@@ -406,13 +406,13 @@ test('account deletion requires typed confirmation and removes all owned data', 
     Origin: 'https://linksaw.com',
     'Content-Type': 'application/json',
   };
-  const rejected = await handle(new Request('https://linksaw.com/me', {
+  const rejected = await handle(new Request('https://snippets-api.linksaw.com/me', {
     method: 'DELETE', headers, body: JSON.stringify({ confirmation: 'DELETE' }),
   }), env);
   assert.equal(rejected.status, 400);
   assert.equal(deleted.length, 0);
 
-  const response = await handle(new Request('https://linksaw.com/me', {
+  const response = await handle(new Request('https://snippets-api.linksaw.com/me', {
     method: 'DELETE', headers, body: JSON.stringify({ confirmation: 'delete' }),
   }), env);
   assert.equal(response.status, 200);
@@ -449,7 +449,7 @@ test('snippet deletion returns the exact stored record needed for undo', async (
       async batch(statements) { deletedStatements = statements; return statements.map(() => ({ success: true })); },
     },
   };
-  const response = await handle(new Request(`https://linksaw.com/snippets/${id}`, {
+  const response = await handle(new Request(`https://snippets-api.linksaw.com/snippets/${id}`, {
     method: 'DELETE',
     headers: { Cookie: `linksaw_session=${'a'.repeat(64)}`, Origin: 'https://linksaw.com' },
   }), env);
@@ -483,7 +483,7 @@ test('undo restores identity, position timestamps, custom name, content, and sha
       async batch(statements) { restoredStatements = statements; return statements.map(() => ({ success: true })); },
     },
   };
-  const response = await handle(new Request(`https://linksaw.com/snippets/${id}/restore`, {
+  const response = await handle(new Request(`https://snippets-api.linksaw.com/snippets/${id}/restore`, {
     method: 'POST',
     headers: { Cookie: `linksaw_session=${'a'.repeat(64)}`, Origin: 'https://linksaw.com', 'Content-Type': 'application/json' },
     body: JSON.stringify(stored),
@@ -523,9 +523,9 @@ test('recently deleted snippets can be listed and restored from server storage',
     },
   };
   const headers = { Cookie: `linksaw_session=${'a'.repeat(64)}`, Origin: 'https://linksaw.com' };
-  const list = await handle(new Request('https://linksaw.com/deleted-snippets', { headers }), env);
+  const list = await handle(new Request('https://snippets-api.linksaw.com/deleted-snippets', { headers }), env);
   assert.deepEqual(await list.json(), { snippets: [stored] });
-  const restored = await handle(new Request(`https://linksaw.com/deleted-snippets/${id}/restore`, { method: 'POST', headers }), env);
+  const restored = await handle(new Request(`https://snippets-api.linksaw.com/deleted-snippets/${id}/restore`, { method: 'POST', headers }), env);
   assert.equal(restored.status, 200);
   assert.deepEqual(restoredStatements.map(statement => statement.sql), [
     'INSERT INTO snippets(id, owner_id, title, body, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -553,12 +553,12 @@ test('snippet updates require the current version and return the stored row on c
     },
   };
   const headers = { Cookie: `linksaw_session=${'a'.repeat(64)}`, Origin: 'https://linksaw.com', 'Content-Type': 'application/json' };
-  const missing = await handle(new Request(`https://linksaw.com/snippets/${id}`, {
+  const missing = await handle(new Request(`https://snippets-api.linksaw.com/snippets/${id}`, {
     method: 'PUT', headers, body: JSON.stringify({ title: 'Local', body: 'Draft' }),
   }), env);
   assert.equal(missing.status, 428);
 
-  const stale = await handle(new Request(`https://linksaw.com/snippets/${id}`, {
+  const stale = await handle(new Request(`https://snippets-api.linksaw.com/snippets/${id}`, {
     method: 'PUT', headers, body: JSON.stringify({ title: 'Local', body: 'Draft', version: 3 }),
   }), env);
   assert.equal(stale.status, 409);
@@ -582,7 +582,7 @@ test('change feed returns only changes after the client cursor', async () => {
       },
     },
   };
-  const response = await handle(new Request('https://linksaw.com/snippet-changes?after=7', {
+  const response = await handle(new Request('https://snippets-api.linksaw.com/snippet-changes?after=7', {
     headers: { Cookie: `linksaw_session=${'a'.repeat(64)}` },
   }), env);
   assert.equal(response.status, 200);
@@ -625,4 +625,11 @@ test('per-user sync object caches full libraries and invalidates them after writ
   await sync.fetch(new Request('https://linksaw-sync/change', { method: 'POST' }));
   await sync.fetch(request);
   assert.equal(libraryReads, 2);
+});
+
+test("unknown paths and retired website links stay offline", async () => {
+  for (const path of ["/hi", "/archive/", "/website", "/?website=1", "/snippets"]) {
+    const response = await handle(new Request("https://linksaw.com" + path), { DB: {} });
+    assert.equal(response.status, 404);
+  }
 });

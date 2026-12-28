@@ -368,10 +368,9 @@ export async function handle(request, env) {
     }
   }
 
-  if (isWebHost && request.method === "GET" && url.pathname === "/") {
-    // Keep the former marketing homepage available at the established website URL.
-    const assetPath = url.searchParams.get("website") === "1" ? "/archive/" : "/";
-    return env.ASSETS.fetch(new Request(`https://linksaw.com${assetPath}`, request));
+  if (isWebHost && ["GET", "HEAD"].includes(request.method) && url.pathname === "/") {
+    if (url.searchParams.has("website")) return new Response("Not found", { status: 404 });
+    return env.ASSETS.fetch(new Request("https://linksaw.com/", request));
   }
   if (isWebHost && ["GET", "HEAD"].includes(request.method) && url.pathname === "/privacy/") {
     return Response.redirect("https://linksaw.com/privacy", 308);
@@ -419,6 +418,9 @@ export async function handle(request, env) {
     const page = publicSnippetPage(snippet);
     return new Response(page.html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": `default-src 'none'; img-src https://linksaw.com; style-src 'nonce-${page.nonce}'; script-src 'nonce-${page.nonce}'; base-uri 'none'; frame-ancestors 'none'`, "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow" } });
   }
+
+  // The apex now handles every path. Keep API endpoints on their own host.
+  if (url.hostname === "linksaw.com") return new Response("Not found", { status: 404 });
 
   if (url.pathname === "/health" && request.method === "GET") return json(request, { ok: true });
   if (url.pathname === "/auth/web/start" && request.method === "GET") {

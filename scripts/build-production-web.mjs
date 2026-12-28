@@ -8,7 +8,10 @@ const react = resolve(root, "react-web/dist");
 if (!existsSync(react)) throw new Error("React build is missing. Run npm run react:build first.");
 
 rmSync(output, { recursive: true, force: true });
-cpSync(resolve(root, "web"), output, { recursive: true });
+cpSync(resolve(root, "web"), output, {
+  recursive: true,
+  filter: source => source !== resolve(root, "web/archive"),
+});
 
 // The legacy app is intentionally copied from its frozen snapshot. Marketing,
 // policy, and shared brand assets continue to come from the maintained web tree.

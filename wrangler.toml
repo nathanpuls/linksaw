@@ -36,7 +36,7 @@ pattern = "linksaw.com/s/*"
 zone_name = "linksaw.com"
 
 [[routes]]
-pattern = "linksaw.com/"
+pattern = "linksaw.com/*"
 zone_name = "linksaw.com"
 
 [[routes]]

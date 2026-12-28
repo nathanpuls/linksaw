@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="A quiet, local-first notebook for notes and links.">
-<title>LinkSaw</title>
+<title>Linksaw</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23252525'/%3E%3Cpath d='M10 8v16h14M15 12h8' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root { color-scheme: light dark; --paper:#fafaf9; --ink:#262626; --link:#3267a8; --internal:#466d67; --selection:#9cbcea66; }
@@ -39,7 +39,7 @@
 <main>
   <div class="sheet">
     <div id="mirror" aria-hidden="true"></div>
-    <textarea id="editor" aria-label="LinkSaw note" autocomplete="off" autocapitalize="off" spellcheck="false" wrap="soft" disabled></textarea>
+    <textarea id="editor" aria-label="Linksaw note" autocomplete="off" autocapitalize="off" spellcheck="false" wrap="soft" disabled></textarea>
   </div>
   <div id="status" role="status" aria-live="polite"></div>
 </main>
@@ -49,7 +49,7 @@
 
   const KEY = "linksaw.notebook.v1";
   const NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
-  const WELCOME = `Welcome to LinkSaw.
+  const WELCOME = `Welcome to Linksaw.
 
 Just type. Your notes save automatically in this browser.
 
@@ -57,9 +57,12 @@ Type /news on its own line and press Enter to create or open a page. Click a pag
 
 Write gmail.com, youtube.com, or any web address to make a clickable link. Alt/Option-click a link to edit it instead.
 
-To share a snapshot of all your pages, press Ctrl/⌘ + Shift + Enter and copy the address. Anyone with that URL can read its contents.
-
 Select all and delete this note to start fresh.`;
+
+  // Upgrade only the untouched starter note, preserving personal edits.
+  const legacyWelcome = WELCOME.replace("Linksaw", "LinkSaw").replace(
+    "Select all and delete", "To share a snapshot of all your pages, press Ctrl/⌘ + Shift + Enter and copy the address. Anyone with that URL can read its contents.\n\nSelect all and delete"
+  );
 
   const editor = document.getElementById("editor");
   const mirror = document.getElementById("mirror");
@@ -82,6 +85,7 @@ Select all and delete this note to start fresh.`;
       result[name] = value;
     }
     if (!Object.hasOwn(result, "home")) result.home = "";
+    if (result.home === legacyWelcome) result.home = WELCOME;
     return result;
   }
 
@@ -90,7 +94,7 @@ Select all and delete this note to start fresh.`;
       localStorage.setItem(KEY, JSON.stringify(notebook));
       if (storageWarning) { storageWarning = ""; status.textContent = ""; }
     } catch {
-      storageWarning = "Unable to save locally. Keep this tab open or make a snapshot.";
+      storageWarning = "Unable to save locally. Keep this tab open or copy the address.";
       flash(storageWarning, true);
     }
   }
@@ -150,19 +154,13 @@ Select all and delete this note to start fresh.`;
     notebook[current] = editor.value;
     persist();
     render();
-    // An explicitly generated snapshot describes a fixed point in time.
-    if (location.hash.includes("?state=")) history.replaceState(null, "", pageUrl(current));
-  }
-
-  function pageUrl(name) {
-    return location.pathname + location.search + (name === "home" ? "" : "#" + encodeURIComponent(name));
+    updateAddress();
   }
 
   function go(name) {
-    if (!NAME.test(name)) return;
-    if (name === current && !location.hash.includes("?state=")) return;
-    if (name === "home") location.hash = "";
-    else location.hash = encodeURIComponent(name);
+    if (!NAME.test(name) || name === current) return;
+    history.pushState({localPage:true}, "", "#" + encodeURIComponent(name));
+    show(name);
   }
 
   function show(name) {
@@ -170,10 +168,11 @@ Select all and delete this note to start fresh.`;
     if (!Object.hasOwn(notebook,current)) { notebook[current] = ""; persist(); }
     editor.value = notebook[current];
     editor.disabled = false;
-    editor.setAttribute("aria-label", "LinkSaw — " + current);
-    document.title = current === "home" ? "LinkSaw" : current + " — LinkSaw";
+    editor.setAttribute("aria-label", "Linksaw — " + current);
+    document.title = current === "home" ? "Linksaw" : current + " — Linksaw";
     render();
     editor.setSelectionRange(editor.value.length,editor.value.length);
+    updateAddress();
     window.scrollTo(0,0);
     if (!matchMedia("(pointer:coarse)").matches) editor.focus({preventScroll:true});
   }
@@ -183,7 +182,8 @@ Select all and delete this note to start fresh.`;
     let rawName = separator < 0 ? hash : hash.slice(0,separator);
     try { rawName = decodeURIComponent(rawName); } catch { rawName = ""; }
     const name = NAME.test(rawName) ? rawName : "home";
-    return {name, snapshot: separator < 0 ? null : new URLSearchParams(hash.slice(separator+1)).get("state")};
+    const params = new URLSearchParams(separator < 0 ? "" : hash.slice(separator+1));
+    return {name, snapshot: params.get("s") ?? params.get("state")};
   }
 
   function base64url(bytes) {
@@ -200,12 +200,8 @@ Select all and delete this note to start fresh.`;
   }
   async function makeSnapshot() {
     const bytes = new TextEncoder().encode(JSON.stringify(notebook));
-    let packed = "raw." + base64url(bytes);
-    if (typeof CompressionStream !== "undefined") {
-      const compressed = "gz." + base64url(await transform(bytes,new CompressionStream("gzip")));
-      if (compressed.length < packed.length) packed = compressed;
-    }
-    return packed;
+    if (typeof CompressionStream === "undefined") return "raw." + base64url(bytes);
+    return "gz." + base64url(await transform(bytes,new CompressionStream("gzip")));
   }
   async function unpack(snapshot) {
     const [format, encoded, extra] = snapshot.split(".");
@@ -219,7 +215,10 @@ Select all and delete this note to start fresh.`;
   async function route() {
     const id = ++routing;
     const {name,snapshot} = parseRoute();
-    if(snapshot) {
+    clearTimeout(addressTimer);
+    ++revision;
+    // Back and Forward select pages without importing outdated copies of the notebook.
+    if(snapshot && !(history.state?.localPage && storageWarning === "")) {
       editor.disabled = true;
       try {
         const incoming = await unpack(snapshot);
@@ -227,25 +226,29 @@ Select all and delete this note to start fresh.`;
         // Opening a snapshot intentionally replaces the local notebook.
         notebook = incoming;
         persist();
-        history.replaceState(null,"",pageUrl(name));
       } catch {
         if(id !== routing) return;
         flash("Could not open this snapshot; your notes are unchanged.");
-        history.replaceState(null,"",pageUrl(name));
       }
     }
     if(id === routing) show(name);
   }
 
-  async function share() {
-    const page = current, revision = JSON.stringify(notebook);
-    try {
-      const packed = await makeSnapshot();
-      if(page !== current || revision !== JSON.stringify(notebook)) return;
-      const url = location.pathname + location.search + "#" + encodeURIComponent(page) + "?state=" + packed;
-      history.replaceState(null,"",url);
-      flash("Snapshot ready. Copy the address to share it.");
-    } catch { flash("Could not create a snapshot."); }
+  let addressTimer, revision = 0;
+  function updateAddress() {
+    const version = ++revision;
+    clearTimeout(addressTimer);
+    addressTimer = setTimeout(async () => {
+      try {
+        const packed = await makeSnapshot();
+        if (version !== revision) return;
+        const hash = "#" + encodeURIComponent(current) + "?s=" + packed;
+        history.replaceState({localPage:true}, "", hash);
+        if (location.hash !== hash) throw Error("Address too long");
+      } catch {
+        if (version === revision) flash("Could not update the address. Keep this tab open.", true);
+      }
+    }, 80);
   }
 
   function openToken(token) {
@@ -273,9 +276,6 @@ Select all and delete this note to start fresh.`;
   editor.addEventListener("input", save);
   editor.addEventListener("keydown",event => {
     if(event.isComposing || event.key !== "Enter") return;
-    if((event.ctrlKey || event.metaKey) && event.shiftKey) {
-      event.preventDefault(); share(); return;
-    }
     if (event.ctrlKey || event.metaKey) {
       const position = editor.selectionStart;
       const token = tokens.find(t=>position>=t.start && position<=t.end);
@@ -295,6 +295,7 @@ Select all and delete this note to start fresh.`;
     if(event.key !== KEY || !event.newValue) return;
     try {
       notebook = normalize(JSON.parse(event.newValue));
+      updateAddress();
       if (editor.value !== (notebook[current] ?? "")) {
         const pos = editor.selectionStart;
         editor.value = notebook[current] ?? "";
