@@ -101,7 +101,10 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
       if(!dest) continue;
       if(!page && label.length>55) {
         mark("compact",offset+m.index,offset+m.index+label.length,dest,{label:compactLabel(dest),value:label,href:dest});
-      } else mark(page?"link page":"link",offset+m.index,offset+m.index+label.length,dest);
+      } else {
+        mark(page?"link page":"link",offset+m.index,offset+m.index+label.length,dest);
+        if(page)mark("syntax",offset+m.index,offset+m.index+1);
+      }
     }
   }
   function emphasis(chunk, offset) {

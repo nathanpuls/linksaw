@@ -36,7 +36,7 @@ test("notebook formats Markdown, toggles tasks and preserves the original text o
   const text = "#News\n##Today\n-**Read** *this* /news\n- [ ] Call\n<img src=x>";
   const {editor,source,click,key} = notebook(t,text);
   for(const [selector,label] of Object.entries({
-    ".heading":"#News",".subheading":"##Today",strong:"Read",em:"this",".task":"-",".page":"/news"
+    ".heading":"News",".subheading":"Today",strong:"Read",em:"this",".task":"-",".page":"news"
   })) assert.equal(editor.querySelector(selector).textContent,label);
   assert.equal(editor.querySelectorAll("img[src]").length,0);
   click(editor.querySelectorAll(".task")[1]);
@@ -118,7 +118,7 @@ test("single dash becomes a task and prefixes compose with links and emphasis", 
   const text="#Google=https://google.com\n#/ideas\n-**Call**\n#-Maps=https://maps.google.com";
   const {editor,click,source,key,opened}=notebook(t,text);
   assert.equal(editor.querySelector(".heading .named").textContent,"Google");
-  assert.equal(editor.querySelector(".heading .page").textContent,"/ideas");
+  assert.equal(editor.querySelector(".heading .page").textContent,"ideas");
   assert.equal(editor.querySelector(".todo strong").textContent,"Call");
   assert.equal(editor.querySelector(".heading.todo .named").textContent,"Maps");
   click(editor.querySelector(".todo .task"));
@@ -345,7 +345,7 @@ test("old local and shared notebooks migrate separately, keeping original data b
   }});
   t.after(()=>dom.window.close());
   await new Promise(r=>setTimeout(r,50));
-  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"#Other/other");
+  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"Otherother");
   assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),primary);
   assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v2")),{home:"#Heading\n/news\n@flowers",news:"-Call"});
   assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v2.snapshot."+dom.window.history.state.snapshotId)),{home:"#Other\n/other",other:"@ Amazon wallet"});
@@ -354,7 +354,7 @@ test("old local and shared notebooks migrate separately, keeping original data b
 test("no-space headings and tasks compose with page links; Return writes a newline",t=>{
   const text="#Heading\n/Projects\n#/Ideas\n-Buy milk\n- [x] Done\n@Coffee shops\n@Maps\n  Houston";
   const {editor,click,key,source,opened,window}=notebook(t,text);
-  assert.equal(editor.querySelector(".heading .page").textContent,"/Ideas");
+  assert.equal(editor.querySelector(".heading .page").textContent,"Ideas");
   assert.equal(editor.querySelectorAll(".task").length,2);
   click(editor.querySelector(".task"));
   assert.equal(source(),text.replace("-Buy milk","-[x]Buy milk"));
@@ -365,4 +365,19 @@ test("no-space headings and tasks compose with page links; Return writes a newli
   click(editor.querySelector(".heading .page"));
   assert.equal(window.location.hash,"#Ideas");
   assert.equal(opened.length,1);
+});
+
+test("inactive formatting hides syntax without changing source and Alt-click reveals local link syntax",async t=>{
+  const text="#Heading\n#/Ideas\n**Bold** *Italic*\n@Coffee shops\n";
+  const {editor,window,source,click}=notebook(t,text);
+  assert.equal(editor.querySelector(".heading").textContent,"Heading");
+  assert.equal(editor.querySelector(".heading .page").textContent,"Ideas");
+  const em=editor.querySelector("em");
+  assert.equal(em.closest(".cm-line").textContent,"Bold Italic");
+  assert.equal(editor.querySelector(".search").textContent,"@Coffee shops");
+  click(editor.querySelector(".heading .page"),true);
+  assert.equal(editor.querySelector(".heading .page").textContent,"/Ideas");
+  assert.equal(editor.querySelector(".heading .page").closest(".cm-line").textContent,"#/Ideas");
+  assert.equal(window.location.hash,"");
+  assert.equal(source(),text);
 });

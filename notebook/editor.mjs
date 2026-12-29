@@ -7,6 +7,7 @@ import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcu
 const edit = StateEffect.define();
 const revise = StateEffect.define();
 const refreshSearches=StateEffect.define();
+const syntaxFocus=StateEffect.define();
 
 class Label extends WidgetType {
   constructor(pair, from) { super(); this.pair = pair; this.from = from; }
@@ -44,11 +45,17 @@ class Task extends WidgetType {
 
 // Text, clipboard selections, undo and shared snapshots always use the source.
 // Replacement widgets affect only how completed name=value lines are displayed.
-function format(doc, editing = -1, revising = false) {
+function format(doc, editing = -1, revising = false, activeLine = -1, focused = false) {
   const marks = [], replacements = [], actions = new Map();
   function mark(style, start, end, dest, pair) {
     if (start === end) {
       marks.push(Decoration.line({class:style}).range(start));
+      return;
+    }
+    // Hide punctuation only on inactive lines. The document and undo history
+    // retain it, and a caret on the line reveals the original notation.
+    if(style==="syntax" && doc.lineAt(start).from!==activeLine) {
+      marks.push(Decoration.replace({}).range(start,end));
       return;
     }
     if(style==="task" || style==="compact") {
@@ -86,7 +93,7 @@ function format(doc, editing = -1, revising = false) {
     const group=searchGroup(text);
     if(group)groups.push({depth,name:group});
   }
-  return {editing,revising,actions,decorations:Decoration.set(marks,true),atoms:Decoration.set(replacements)};
+  return {editing,revising,activeLine,focused,actions,decorations:Decoration.set(marks,true),atoms:Decoration.set(replacements)};
 }
 
 const layout = StateField.define({
@@ -94,7 +101,7 @@ const layout = StateField.define({
   update(old,tr) {
     const cursor = tr.newSelection.main;
     const line = tr.newDoc.lineAt(cursor.head);
-    let {editing, revising} = old;
+    let {editing, revising, focused} = old;
     if (editing !== line.from) revising = false;
     if (tr.docChanged) {
       editing = revising || tr.isUserEvent("input.type") || tr.isUserEvent("delete") ? line.from : -1;
@@ -103,9 +110,11 @@ const layout = StateField.define({
     for (const effect of tr.effects) {
       if (effect.is(edit)) { editing = effect.value; revising = false; }
       if (effect.is(revise)) { editing = effect.value; revising = true; }
+      if (effect.is(syntaxFocus)) focused=effect.value;
     }
-    if (editing === old.editing && revising === old.revising && !tr.docChanged && !tr.effects.some(e=>e.is(refreshSearches))) return old;
-    return format(tr.newDoc,editing,revising);
+    const activeLine=focused ? line.from : -1;
+    if (activeLine===old.activeLine && focused===old.focused && editing === old.editing && revising === old.revising && !tr.docChanged && !tr.effects.some(e=>e.is(refreshSearches))) return old;
+    return format(tr.newDoc,editing,revising,activeLine,focused);
   },
   provide: field => [
     EditorView.decorations.from(field, data => data.decorations),
@@ -380,6 +389,9 @@ export function createEditor({go,change,flash}) {
       keymap.of([...keys,...historyKeymap,...defaultKeymap]),
       EditorView.domEventHandlers({paste:smartPaste}),
       EditorView.updateListener.of(update=>{
+        if(update.focusChanged || update.selectionSet || update.docChanged)queueMicrotask(()=>{
+          if(view===update.view && view.state.field(layout).focused!==view.hasFocus) view.dispatch({effects:syntaxFocus.of(view.hasFocus)});
+        });
         if (update.docChanged || update.selectionSet) {hide();renderSuggestions(update.view);}
         pages.set(name,update.state);
         if (update.docChanged) change(update.state.doc.toString());
@@ -430,6 +442,7 @@ export function createEditor({go,change,flash}) {
     if (event.altKey) {
       if(down.action.pair&&!down.action.inline) reveal(down.action);
       else if(linkPair(down.action)) showLinkEditor(down.action);
+      else { view.focus(); view.dispatch({selection:{anchor:down.action.end},effects:syntaxFocus.of(true)}); }
       return;
     }
     if (down.action.pair || view.state.selection.main.empty) activate(down.action);
@@ -445,7 +458,8 @@ export function createEditor({go,change,flash}) {
       else view = new EditorView({parent,state});
       document.title = name==="home" ? "Linksaw" : name+" — Linksaw";
       if (!matchMedia("(pointer:coarse)").matches) view.focus();
-      pages.set(name,state);
+      if(view.state.field(layout).focused!==view.hasFocus) view.dispatch({effects:syntaxFocus.of(view.hasFocus)});
+      pages.set(name,view.state);
     },
     sync(name,text) {
       if (view && view.state.doc.toString()!==text) {
