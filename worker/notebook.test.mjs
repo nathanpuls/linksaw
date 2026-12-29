@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { homepage } from "../scripts/build-home.mjs";
 import { migrateNote, migrateV2Note } from "../notebook/migrate.mjs";
-import { namedValue } from "../notebook/format.mjs";
+import { namedValue, youtubeVideoId } from "../notebook/format.mjs";
 
 const html = homepage();
-function notebook(t, text, {mobile=false}={}) {
+function notebook(t, text, {mobile=false,fetch}={}) {
   const opened = [], copied = [];
   const dom = new JSDOM(html, {
     url:"https://linksaw.com/", runScripts:"dangerously", pretendToBeVisual:true,
@@ -14,6 +14,7 @@ function notebook(t, text, {mobile=false}={}) {
       w.localStorage.setItem("linksaw.notebook.v3", JSON.stringify({home:text}));
       w.matchMedia = query => ({matches:query === '(pointer:coarse)' ? mobile : true,addListener(){},removeListener(){}});
       w.requestAnimationFrame = () => 1; w.scrollTo = () => {};
+      if(fetch)w.fetch=fetch;
       w.open = (...args) => opened.push(args);
       w.navigator.clipboard = {writeText: async value=>copied.push(value)};
     },
@@ -569,4 +570,49 @@ test("sidebar follows edits and hides when no page links remain",t=>{
   assert.equal(button.getAttribute("aria-expanded"),"false");
   key("a",{ctrlKey:true});key("Backspace");
   assert.equal(sidebar.hidden,true);
+});
+
+test("YouTube video IDs are restricted to supported hosts and paths",()=>{
+  for(const url of ["https://youtu.be/GZ5yON9Bhpk?t=22","https://www.youtube.com/watch?v=GZ5yON9Bhpk&list=other","https://m.youtube.com/shorts/GZ5yON9Bhpk","https://youtube.com/live/GZ5yON9Bhpk","https://www.youtube.com/embed/GZ5yON9Bhpk"])
+    assert.equal(youtubeVideoId(url),"GZ5yON9Bhpk");
+  for(const url of ["https://youtube.com.evil.example/watch?v=GZ5yON9Bhpk","https://youtu.be/short","https://youtube.com/playlist?list=GZ5yON9Bhpk"])
+    assert.equal(youtubeVideoId(url),null);
+});
+
+test("YouTube paste looks up only the video ID and preserves exact URL and title punctuation",async t=>{
+  let resolve,request;
+  const fetch=(url,options)=>{request={url,options};return new Promise(r=>resolve=r);};
+  const {editor,window,source,key,click,opened}=notebook(t,"",{fetch});
+  const url="https://youtu.be/GZ5yON9Bhpk?t=22&si=private-tracking";
+  const event=new window.Event("paste",{bubbles:true,cancelable:true});
+  Object.defineProperty(event,"clipboardData",{value:{getData:type=>type==="text/plain"?url:""}});
+  editor.dispatchEvent(event);
+  assert.equal(source(),"YouTube="+url);
+  assert.equal(request.url.origin,"https://www.youtube.com");
+  assert.equal(request.url.pathname,"/oembed");
+  assert.equal(request.url.searchParams.get("url"),"https://www.youtube.com/watch?v=GZ5yON9Bhpk");
+  assert.equal(request.options.credentials,"omit");
+  key("Enter");
+  resolve({ok:true,json:async()=>({title:"Cats: A [Funny] Adventure!"})});
+  await new Promise(r=>setTimeout(r,0));
+  assert.equal(editor.querySelector(".named").textContent,"Cats: A [Funny] Adventure!");
+  assert.ok(source().endsWith(url+")\n"));
+  click(editor.querySelector(".named"));
+  assert.equal(opened[0][0],url);
+});
+
+test("failed YouTube lookup keeps the original link, manual edit and deleted link win",async t=>{
+  let resolve;
+  const fetch=()=>new Promise(r=>resolve=r);
+  const {editor,window,source,key}=notebook(t,"",{fetch});
+  const url="https://youtu.be/GZ5yON9Bhpk";
+  function paste(){
+    const e=new window.Event("paste",{bubbles:true,cancelable:true});
+    Object.defineProperty(e,"clipboardData",{value:{getData:type=>type==="text/plain"?url:""}});
+    editor.dispatchEvent(e);
+  }
+  paste();resolve({ok:false});await new Promise(r=>setTimeout(r,0));assert.equal(source(),"YouTube="+url);
+  key("a",{ctrlKey:true});key("Backspace");paste();key("a",{ctrlKey:true});key("Backspace");
+  resolve({ok:true,json:async()=>({title:"Do not resurrect"})});
+  await new Promise(r=>setTimeout(r,0));assert.equal(source(),"");
 });

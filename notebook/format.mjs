@@ -187,3 +187,41 @@ export function pageLinks(text) {
   }
   return [...names];
 }
+
+// Fetch metadata only for actual YouTube videos, never arbitrary destinations.
+// The original URL (including timestamps and playlist context) is retained.
+export function youtubeVideoId(value) {
+  try {
+    const u=new URL(value), host=u.hostname.toLowerCase(), path=u.pathname.split("/").filter(Boolean);
+    let id=null;
+    if(host==="youtu.be" && path.length===1)id=path[0];
+    else if(["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com"].includes(host)){
+      if(u.pathname==="/watch")id=u.searchParams.get("v");
+      else if(path.length===2 && ["shorts","live","embed"].includes(path[0]))id=path[1];
+    }
+    return /^[-_a-zA-Z0-9]{11}$/.test(id??"")?id:null;
+  }catch{return null;}
+}
+
+export async function youtubeTitle(id) {
+  if(!/^[-_a-zA-Z0-9]{11}$/.test(id??""))return null;
+  const endpoint=new URL("https://www.youtube.com/oembed");
+  endpoint.searchParams.set("url","https://www.youtube.com/watch?v="+id);
+  endpoint.searchParams.set("format","json");
+  try {
+    const response=await fetch(endpoint,{credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(5000)});
+    if(!response.ok)return null;
+    const data=await response.json();
+    return typeof data.title==="string"?data.title.replace(/\s+/g," ").trim().slice(0,180)||null:null;
+  }catch{return null;}
+}
+
+export function titledVideoLink(title,value) {
+  const label=String(title).replace(/\s+/g," ").trim();
+  const named=label+"="+value;
+  if(linePair(named)?.value===value && linePair(named)?.label===label)return named;
+  // Markdown representation preserves punctuation that named syntax cannot.
+  if(!/[()]/.test(value))return "["+label.replace(/[\\\]]/g,"\\$&")+"]("+value+")";
+  const fallback=safeLinkLabel(label);
+  return fallback && linePair(fallback+"="+value)?.value===value?fallback+"="+value:null;
+}

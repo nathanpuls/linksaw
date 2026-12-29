@@ -1,7 +1,7 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
-import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel} from "./format.mjs";
+import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, youtubeTitle, titledVideoLink} from "./format.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -439,6 +439,32 @@ export function createEditor({go,change,flash}) {
   popup.querySelector("[type=button]").addEventListener("click",()=>{closeLinkEditor();view.focus();});
   popup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeLinkEditor();view.focus();}});
   document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!popup.contains(e.target))closeLinkEditor();if(!searchPopup.hidden&&!searchPopup.contains(e.target))closeSearchEditor();});
+  const pendingTitles=new Set();
+  function mapPendingTitles(update) {
+    for(const pending of pendingTitles) {
+      let touched=false;
+      update.changes.iterChangedRanges((from,to)=>{
+        if(from<pending.to && to>pending.from || from===to && from>pending.from && from<pending.to)touched=true;
+      });
+      if(touched){pendingTitles.delete(pending);continue;}
+      pending.from=update.changes.mapPos(pending.from,1);
+      pending.to=update.changes.mapPos(pending.to,-1);
+    }
+  }
+  async function enrichVideo(v,from,insert,value,id) {
+    const pending={from,to:from+insert.length};
+    pendingTitles.add(pending);
+    const title=await youtubeTitle(id);
+    if(!pendingTitles.delete(pending) || !title || v!==view)return;
+    const line=v.state.doc.lineAt(pending.from);
+    if(line.to!==pending.to || line.from+prefixOf(line.text).offset!==pending.from || v.state.sliceDoc(pending.from,pending.to)!==insert)return;
+    if(!popup.hidden || !searchPopup.hidden)return;
+    const replacement=titledVideoLink(title,value);
+    if(!replacement || replacement===insert)return;
+    // Replace just the label/link representation, without selecting it or
+    // stealing focus when the user has already started writing another line.
+    v.dispatch({changes:{from:pending.from,to:pending.to,insert:replacement},effects:edit.of(-1),userEvent:"input.paste"});
+  }
   function smartPaste(event,v) {
     const plain=event.clipboardData?.getData("text/plain")?.trim();
     if(!plain)return false;
@@ -465,11 +491,14 @@ export function createEditor({go,change,flash}) {
     const line=v.state.doc.lineAt(from), prefix=prefixOf(line.text);
     if(to!==line.to || from!==line.from+prefix.offset) return false;
     const selected=v.state.sliceDoc(from,to).trim();
-    const label=selected&&!webAddress(selected)?selected:hint||compactLabel(webAddress(value));
+    const explicitLabel=selected&&!webAddress(selected)?selected:hint;
+    const videoId=!explicitLabel?youtubeVideoId(webAddress(value)):null;
+    const label=explicitLabel || (videoId?"YouTube":compactLabel(webAddress(value)));
     const insert=label+"="+value;
     if(linePair(insert)?.value!==value) return false;
     event.preventDefault();
     v.dispatch({changes:{from,to,insert},selection:{anchor:from+insert.length},effects:edit.of(-1),userEvent:"input.paste"});
+    if(videoId)void enrichVideo(v,from,insert,value,videoId);
     return true;
   }
   const keys = [
@@ -504,7 +533,7 @@ export function createEditor({go,change,flash}) {
         });
         if (update.docChanged || update.selectionSet) {hide();renderSuggestions(update.view);}
         pages.set(name,update.state);
-        if (update.docChanged) change(update.state.doc.toString());
+        if (update.docChanged) {mapPendingTitles(update);change(update.state.doc.toString());}
       }),
     ]});
   }
@@ -646,6 +675,7 @@ export function createEditor({go,change,flash}) {
   parent.addEventListener("focusout",()=>{hide();hideSuggestions();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
   return {
     show(name,text) {
+      pendingTitles.clear();
       hide(); hideSuggestions(); hideEditHint(); closeLinkEditor();closeSearchEditor();
       parent.inert = false;
       const previous = pages.get(name);
@@ -659,10 +689,11 @@ export function createEditor({go,change,flash}) {
     },
     sync(name,text) {
       if (view && view.state.doc.toString()!==text) {
+        pendingTitles.clear();
         view.setState(stateFor(name,text,Math.min(view.state.selection.main.head,text.length)));
       }
     },
     lock() { parent.inert = true; },
-    reset() { pages.clear(); },
+    reset() { pendingTitles.clear();pages.clear(); },
   };
 }
