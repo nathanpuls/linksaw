@@ -1,3 +1,4 @@
+import {pageLinks} from "./format.mjs";
 import {createEditor} from "./editor.mjs";
 import {migrateNote, migrateV2Note} from "./migrate.mjs";
 
@@ -109,6 +110,58 @@ function load() {
   }
 }
 
+const sidebar=document.getElementById("page-sidebar");
+const menuButton=document.getElementById("page-menu-toggle");
+const pageList=document.getElementById("page-list");
+let displayedPages=[];
+
+function closeMenu(restoreFocus=false) {
+  sidebar.classList.remove("menu-open");
+  menuButton.setAttribute("aria-expanded","false");
+  if(restoreFocus && !sidebar.hidden)menuButton.focus();
+}
+function updateMenu() {
+  const linked=pageLinks(notebook.home??"").filter(name=>name!=="home");
+  const names=linked.length?["home",...linked]:[];
+  sidebar.hidden=!names.length;
+  document.body.classList.toggle("has-page-menu",!!names.length);
+  if(!names.length)closeMenu();
+  if(JSON.stringify(displayedPages)!==JSON.stringify(names)) {
+    displayedPages=names;
+    pageList.replaceChildren(...names.map(name=>{
+      const link=document.createElement("a");
+      link.href="#"+encodeURIComponent(name);
+      link.dataset.page=name;
+      link.textContent=name==="home"?"Home":"#"+name;
+      link.addEventListener("click",event=>{
+        event.preventDefault();
+        closeMenu();
+        go(name);
+      });
+      return link;
+    }));
+  }
+  for(const link of pageList.children) {
+    if(link.dataset.page===current)link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  }
+}
+menuButton.addEventListener("click",()=>{
+  const open=sidebar.classList.toggle("menu-open");
+  menuButton.setAttribute("aria-expanded",String(open));
+});
+document.addEventListener("pointerdown",event=>{
+  if(!sidebar.contains(event.target))closeMenu();
+});
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape" && sidebar.classList.contains("menu-open")) {
+    event.preventDefault(); event.stopPropagation(); closeMenu(true);
+  }
+},true);
+window.addEventListener("resize",()=>{
+  if(window.innerWidth>800)closeMenu();
+});
+
 function go(name) {
   if (!NAME.test(name) || name === current) return;
   history.pushState(historyEntry(), "", "#" + encodeURIComponent(name));
@@ -118,7 +171,9 @@ function go(name) {
 function show(name) {
   current = NAME.test(name) ? name : "home";
   if (!Object.hasOwn(notebook,current)) { notebook[current] = ""; persist(); }
+  closeMenu();
   editor.show(current, notebook[current]);
+  updateMenu();
   updateAddress();
   window.scrollTo(0,0);
 }
@@ -211,6 +266,7 @@ const editor = createEditor({
   go, flash,
   change(text) {
     notebook[current] = text;
+    if(current==="home")updateMenu();
     persist();
     updateAddress();
   },
@@ -222,6 +278,7 @@ window.addEventListener("storage",event=>{
   try {
     notebook = normalize(JSON.parse(event.newValue));
     editor.sync(current,notebook[current] ?? "");
+    updateMenu();
     updateAddress();
   } catch { /* Ignore invalid writes from another tab. */ }
 });

@@ -542,3 +542,31 @@ test("search pop-up edits a query, preserves inheritance, and lets users overrid
   click(links()[4],true);destination.value="YouTube";query.value="funny otters";save();
   assert.ok(source().includes("@YouTube funny otters\n"));assert.equal(popup.hidden,true);
 });
+
+test("sidebar collects only real Home page links, deduplicates and preserves order",t=>{
+  const {window,editor,click,source}=notebook(t,"!#Projects\n#Ideas #Projects\n-**#Family**\nhttps://example.com/#fragment\n@coffee #search\nAddress=Use #value\n[example #label](https://example.com)\n#home");
+  const doc=window.document,links=()=>[...doc.querySelectorAll("#page-list a")];
+  assert.deepEqual(links().map(a=>a.textContent),["Home","#Projects","#Ideas","#Family"]);
+  assert.equal(links()[0].getAttribute("aria-current"),"page");
+  click(links()[1]);assert.equal(window.location.hash,"#Projects");
+  assert.equal(links()[1].getAttribute("aria-current"),"page");
+  assert.equal(editor.textContent,"");
+  click(links()[0]);assert.ok(editor.textContent.includes("#Projects"));
+  assert.equal(source().split("\n")[0],"!#Projects");
+});
+
+test("sidebar follows edits and hides when no page links remain",t=>{
+  const {window,editor,key}=notebook(t,"",{mobile:true});
+  const doc=window.document,sidebar=doc.querySelector("#page-sidebar"),button=doc.querySelector("#page-menu-toggle");
+  assert.equal(sidebar.hidden,true);
+  const paste=new window.Event("paste",{bubbles:true,cancelable:true});
+  Object.defineProperty(paste,"clipboardData",{value:{getData:type=>type==="text/plain"?"#Recipes\n#Work":""}});
+  editor.dispatchEvent(paste);
+  assert.equal(sidebar.hidden,false);
+  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["Home","#Recipes","#Work"]);
+  button.click();assert.equal(button.getAttribute("aria-expanded"),"true");
+  button.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+  assert.equal(button.getAttribute("aria-expanded"),"false");
+  key("a",{ctrlKey:true});key("Backspace");
+  assert.equal(sidebar.hidden,true);
+});

@@ -16,6 +16,25 @@
   html { min-height:100%; background:var(--paper); }
   body { margin:0; min-height:100vh; color:var(--ink); }
   main { position:relative; width:min(100%, 780px); margin:0 auto; padding:clamp(24px, 8vh, 88px) clamp(22px, 5vw, 50px) 32px; }
+  #page-sidebar[hidden] { display:none; }
+  #page-sidebar { font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; }
+  #page-menu-toggle { display:none; border:0; background:transparent; color:var(--ink); padding:0; cursor:pointer; width:44px; height:44px; border-radius:8px; align-items:center; justify-content:center; }
+  #page-list { display:grid; gap:3px; }
+  #page-list a { display:block; padding:7px 10px; border-radius:7px; text-decoration:none; color:var(--ink); overflow-wrap:anywhere; }
+  #page-list a:hover { background:var(--selection); }
+  #page-list a[aria-current=page] { font-weight:650; background:var(--selection); }
+  #page-list a:focus-visible,#page-menu-toggle:focus-visible { outline:1px solid var(--ink); outline-offset:2px; }
+  @media(min-width:801px) {
+    body.has-page-menu { padding-left:192px; }
+    #page-sidebar { position:fixed; inset:0 auto 0 0; width:192px; padding:clamp(24px,8vh,88px) 12px 24px 16px; overflow:auto; }
+  }
+  @media(max-width:800px) {
+    body.has-page-menu main { padding-top:max(70px,8vh); }
+    #page-sidebar { position:fixed; top:10px; left:10px; z-index:11; }
+    #page-menu-toggle { display:flex; background:var(--paper); }
+    #page-menu { display:none; position:absolute; top:48px; left:0; width:min(244px,calc(100vw - 20px)); max-height:calc(100vh - 76px); max-height:calc(100dvh - 76px); overflow:auto; padding:6px; border:1px solid color-mix(in srgb,var(--ink) 18%,transparent); background:var(--paper); box-shadow:0 6px 24px #0002; border-radius:12px; }
+    #page-sidebar.menu-open #page-menu { display:block; }
+  }
   #editor .cm-editor { outline:none; }
   #editor .cm-scroller { font:400 17px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; overflow:visible; }
   #editor .cm-content { padding:0; min-height:calc(100vh - 132px); caret-color:var(--ink); }
@@ -84,6 +103,10 @@
 </style>
 </head>
 <body>
+<aside id="page-sidebar" hidden>
+  <button id="page-menu-toggle" type="button" aria-label="Pages" aria-expanded="false" aria-controls="page-menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9h18M3 15h12"/></svg></button>
+  <nav id="page-menu" aria-label="Pages"><div id="page-list"></div></nav>
+</aside>
 <main>
   <div id="editor"></div>
   <div id="preview" hidden></div>

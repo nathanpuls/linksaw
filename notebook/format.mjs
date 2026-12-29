@@ -171,3 +171,19 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   }
   emphasis(body.slice(last),from+prefix+last);
 }
+
+// The sidebar follows the same actual page links as the editor, not arbitrary
+// hash characters inside URLs, copyable values or search queries.
+export function pageLinks(text) {
+  const names=new Set(), groups=[];
+  for(const line of text.split("\n")) {
+    const depth=/^[ \t]*/.exec(line)[0].replace(/\t/g,"    ").length;
+    if(line.trim())while(groups.length && depth<=groups.at(-1).depth)groups.pop();
+    if(!linePair(line))formatLine(line,0,(style,start,end,dest)=>{
+      if(style==="link page" && dest)names.add(dest.slice(1));
+    },{inheritedSearch:groups.at(-1)?.name??null});
+    const group=searchGroup(line);
+    if(group)groups.push({depth,name:group});
+  }
+  return [...names];
+}
