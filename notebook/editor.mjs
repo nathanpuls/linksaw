@@ -410,16 +410,13 @@ export function createEditor({go,change,flash}) {
     if(pointer&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>8)clearTimeout(holdTimer);
     if(isMobile())return;
     const action = actionAt(event.target);
-    const message=action?.tooltip??action?.pair?.value;
+    const message=action?.tooltip??action?.pair?.value??(action?.dest==="toggle"?null:action?.dest);
     if (!message) return hide();
     if (hovered === action) return;
     hovered = action;
     preview.textContent = message;
     preview.hidden = false;
-    const r = (event.target.closest?.("[data-start]")??event.target).getBoundingClientRect();
-    preview.style.left = Math.max(8,Math.min(r.left,innerWidth-preview.offsetWidth-8))+"px";
-    const below=r.bottom+8, above=r.top-preview.offsetHeight-8;
-    preview.style.top=(below+preview.offsetHeight<=innerHeight-8 ? below : Math.max(8,above))+"px";
+
   });
   parent.addEventListener("pointerleave",hide);
   window.addEventListener("scroll",hide,true);

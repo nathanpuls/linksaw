@@ -438,12 +438,12 @@ test("search marker hides on inactive line and reappears on the active line",t=>
   assert.equal(source(),"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
 });
 
-test("only implicit searches and internal pages need short destination previews",t=>{
-  const {editor,window,opened}=notebook(t,"#Ideas\n@Maps\n  Houston\n@Amazon wallet\n@coffee shops\n@YouTube\n-Call Mom\n");
+test("all links show short destination previews",t=>{
+  const {editor,window,opened}=notebook(t,"#Ideas\n@Maps\n  Houston\n@Amazon wallet\n@coffee shops\n@YouTube\nhttps://example.com/test\n-Call Mom\n");
   const preview=window.document.querySelector("#preview");
   const hover=node=>node.dispatchEvent(new window.MouseEvent("pointermove",{bubbles:true}));
-  const links=editor.querySelectorAll(".page,.search");
-  for(const [i,wanted] of ["Open #Ideas",null,"Google Maps Search",null,"Google Search",null].entries()){
+  const links=editor.querySelectorAll(".link");
+  for(const [i,wanted] of ["Open #Ideas","Google Maps Homepage","Google Maps Search","Amazon Search","Google Search","YouTube Homepage","https://example.com/test"].entries()){
     hover(links[i]);if(wanted){assert.equal(preview.textContent,wanted);assert.equal(preview.hidden,false);}else assert.equal(preview.hidden,true);
   }
   hover(editor.querySelector(".task"));assert.equal(preview.hidden,true);assert.equal(opened.length,0);
