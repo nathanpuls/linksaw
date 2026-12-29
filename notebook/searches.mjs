@@ -4,6 +4,7 @@ export const SEARCHES = Object.freeze({
   Google: "https://www.google.com/search?q=$",
   Amazon: "https://www.amazon.com/s?k=$",
   YouTube: "https://www.youtube.com/results?search_query=$",
+  Maps: "https://www.google.com/maps/search/?api=1&query=$",
 });
 
 export function searchAddress(name, query) {

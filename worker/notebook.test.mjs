@@ -240,3 +240,12 @@ test("Return chooses an explicitly highlighted suggestion, otherwise inserts a n
   assert.equal(second.opened.length,0);
   assert.equal(second.window.document.querySelector("#suggestions").hidden,true);
 });
+
+test("Maps shortcut launches a Google Maps search with encoded address",t=>{
+  const {editor,click,opened}=notebook(t,"@Maps Kingwood, TX & parks");
+  click(editor.querySelector(".search"));
+  const url=new URL(opened[0][0]);
+  assert.equal(url.origin+url.pathname,"https://www.google.com/maps/search/");
+  assert.equal(url.searchParams.get("api"),"1");
+  assert.equal(url.searchParams.get("query"),"Kingwood, TX & parks");
+});
