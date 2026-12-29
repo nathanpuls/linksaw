@@ -1,6 +1,6 @@
-import {pageLinks} from "./format.mjs";
+import {pageAnchors} from "./format.mjs";
 import {createEditor} from "./editor.mjs";
-import {migrateNote, migrateV2Note} from "./migrate.mjs";
+import {migrateNote, migrateV2Note, migrateSections} from "./migrate.mjs";
 
 const OLD_KEY = "linksaw.notebook.v1";
 const V2_KEY = "linksaw.notebook.v2";
@@ -57,7 +57,8 @@ Paste a URL to create a compact link. Option-click on desktop or press and hold 
 
 Select all and delete this note to start fresh.`;
 
-const WELCOME = V2_WELCOME.replace("#Heading","!Heading").replace("/news links","#news links").replace("#/Ideas","!#Ideas");
+const V3_WELCOME = V2_WELCOME.replace("#Heading","!Heading").replace("/news links","#news links").replace("#/Ideas","!#Ideas");
+const WELCOME = V2_WELCOME.replace("/news links to a page. Tap it to create or open that page.","#news marks a section. Click a hashtag or its sidebar item to jump there.").replace("#/Ideas is a clickable heading.","#Ideas is a heading and a section anchor.");
 
 const status = document.getElementById("status");
 let notebook = Object.create(null), current = "home", timer, routing = 0;
@@ -72,15 +73,16 @@ function flash(message, persistent = false) {
   if (!persistent) timer = setTimeout(() => { status.textContent = storageWarning; }, 3500);
 }
 
-function normalize(data, version=3) {
+function normalize(data, version=3, sections=true) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid notebook");
   const result = Object.create(null);
   for (const [name, value] of Object.entries(data)) {
     if (!NAME.test(name) || typeof value !== "string") throw Error("Invalid page");
-    result[name] = version===1 ? migrateV2Note(migrateNote(value)) : version===2 ? migrateV2Note(value) : value;
+    const converted=version===1 ? migrateV2Note(migrateNote(value)) : version===2 ? migrateV2Note(value) : value;
+    result[name]=sections?migrateSections(converted):converted;
   }
   if (!Object.hasOwn(result, "home")) result.home = "";
-  if ([oldWelcome,previousWelcome,legacyWelcome,V1_WELCOME,V2_WELCOME].includes(data.home)) result.home = WELCOME;
+  if ([oldWelcome,previousWelcome,legacyWelcome,V1_WELCOME,V2_WELCOME,V3_WELCOME].includes(data.home)) result.home = WELCOME;
   return result;
 }
 
@@ -98,7 +100,15 @@ function persist() {
 function load() {
   try {
     const saved = localStorage.getItem(KEY);
-    if(saved!==null)return normalize(JSON.parse(saved));
+    if(saved!==null){
+      const original=JSON.parse(saved),converted=normalize(original);
+      if(JSON.stringify(original)!==JSON.stringify(converted)){
+        try{
+          if(localStorage.getItem(KEY+".before-sections")===null)localStorage.setItem(KEY+".before-sections",saved);
+        }catch{return normalize(original,3,false);}
+      }
+      return converted;
+    }
     const previous=localStorage.getItem(V2_KEY);
     if(previous!==null)return normalize(JSON.parse(previous),2);
     const legacy=localStorage.getItem(OLD_KEY);
@@ -113,38 +123,55 @@ function load() {
 const sidebar=document.getElementById("page-sidebar");
 const menuButton=document.getElementById("page-menu-toggle");
 const pageList=document.getElementById("page-list");
-let displayedPages=[];
+let displayedPages=[], activeAnchor=null;
 
 function closeMenu(restoreFocus=false) {
   sidebar.classList.remove("menu-open");
   menuButton.setAttribute("aria-expanded","false");
   if(restoreFocus && !sidebar.hidden)menuButton.focus();
 }
+function anchors(){return pageAnchors(notebook[current]??"").filter(a=>a.name!=="home");}
 function updateMenu() {
-  const linked=pageLinks(notebook.home??"").filter(name=>name!=="home");
-  const names=linked.length?["home",...linked]:[];
-  sidebar.hidden=!names.length;
-  document.body.classList.toggle("has-page-menu",!!names.length);
-  if(!names.length)closeMenu();
-  if(JSON.stringify(displayedPages)!==JSON.stringify(names)) {
-    displayedPages=names;
-    pageList.replaceChildren(...names.map(name=>{
+  const sections=anchors();
+  // Preserve access to previous separate pages, including unlinked notes.
+  const legacy=Object.keys(notebook).filter(name=>name!=="home"&&(notebook[name].trim()||name===current));
+  if(activeAnchor&&!sections.some(a=>a.name===activeAnchor))activeAnchor=null;
+  const rows=sections.length||legacy.length?[{type:"home",name:"home"},...sections.map(a=>({type:"anchor",name:a.name})),...(legacy.length?[{type:"label",name:"Pages"},...legacy.map(name=>({type:"page",name}))]:[])]:[];
+  sidebar.hidden=!rows.length;
+  document.body.classList.toggle("has-page-menu",!!rows.length);
+  if(!rows.length)closeMenu();
+  if(JSON.stringify(displayedPages)!==JSON.stringify(rows)){
+    displayedPages=rows;
+    pageList.replaceChildren(...rows.map(({type,name})=>{
+      if(type==="label"){const label=document.createElement("div");label.className="legacy-page-label";label.textContent=name;return label;}
       const link=document.createElement("a");
-      link.href="#"+encodeURIComponent(name);
-      link.dataset.page=name;
-      link.textContent=name==="home"?"Home":"#"+name;
+      link.href=type==="anchor"?"#"+encodeURIComponent(current)+"?a="+encodeURIComponent(name):"#"+encodeURIComponent(name);
+      if(type==="anchor")link.dataset.anchor=name;else link.dataset.page=name;
+      link.textContent=type==="home"?"Home":type==="anchor"?"#"+name:name;
       link.addEventListener("click",event=>{
-        event.preventDefault();
-        closeMenu();
-        go(name);
+        event.preventDefault();closeMenu();
+        if(type==="anchor")jump(name);
+        else if(type==="home"&&current==="home"){activeAnchor=null;editor.jumpTo(0);updateMenu();updateAddress();}
+        else go(name);
       });
       return link;
     }));
   }
-  for(const link of pageList.children) {
-    if(link.dataset.page===current)link.setAttribute("aria-current","page");
+  for(const link of pageList.querySelectorAll("a")){
+    if(link.dataset.anchor===activeAnchor)link.setAttribute("aria-current","location");
+    else if(!activeAnchor&&link.dataset.page===current)link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
+}
+function jump(name){
+  if(name==="home"){
+    if(current!=="home")go("home");
+    else {activeAnchor=null;editor.jumpTo(0);updateMenu();updateAddress();}
+    return;
+  }
+  const section=anchors().find(a=>a.name===name);
+  if(section){activeAnchor=name;editor.jumpTo(section.from);updateMenu();updateAddress();}
+  else if(Object.hasOwn(notebook,name))go(name);
 }
 menuButton.addEventListener("click",()=>{
   const open=sidebar.classList.toggle("menu-open");
@@ -170,6 +197,7 @@ function go(name) {
 
 function show(name) {
   current = NAME.test(name) ? name : "home";
+  activeAnchor=null;
   if (!Object.hasOwn(notebook,current)) { notebook[current] = ""; persist(); }
   closeMenu();
   editor.show(current, notebook[current]);
@@ -184,7 +212,7 @@ function parseRoute() {
   try { rawName = decodeURIComponent(rawName); } catch { rawName = ""; }
   const name = NAME.test(rawName) ? rawName : "home";
   const params = new URLSearchParams(separator < 0 ? "" : hash.slice(separator+1));
-  return {name, snapshot: params.get("s") ?? params.get("state")};
+  return {name, anchor:params.get("a"), snapshot: params.get("s") ?? params.get("state")};
 }
 
 function base64url(bytes) {
@@ -215,7 +243,7 @@ async function unpack(snapshot) {
 
 async function route() {
   const id = ++routing;
-  const {name,snapshot} = parseRoute();
+  const {name,anchor,snapshot} = parseRoute();
   clearTimeout(addressTimer);
   ++revision;
   // A shared snapshot is its own notebook. Opening it in another tab must
@@ -242,7 +270,7 @@ async function route() {
     editor.reset(); snapshotId=null; notebook=load();
   }
   initialized=true;
-  if(id === routing) show(name);
+  if(id === routing){show(name);if(anchor&&NAME.test(anchor)&&anchors().some(a=>a.name===anchor))jump(anchor);}
 }
 
 let addressTimer, revision = 0;
@@ -253,7 +281,7 @@ function updateAddress() {
     try {
       const packed = await makeSnapshot();
       if (version !== revision) return;
-      const hash = "#" + encodeURIComponent(current) + "?s=" + packed;
+      const hash = "#" + encodeURIComponent(current) + "?s=" + packed + (activeAnchor?"&a="+encodeURIComponent(activeAnchor):"");
       history.replaceState(historyEntry(), "", hash);
       if (location.hash !== hash) throw Error("Address too long");
     } catch {
@@ -263,10 +291,10 @@ function updateAddress() {
 }
 
 const editor = createEditor({
-  go, flash,
+  go:jump, flash,
   change(text) {
     notebook[current] = text;
-    if(current==="home")updateMenu();
+    updateMenu();
     persist();
     updateAddress();
   },

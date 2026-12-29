@@ -52,6 +52,13 @@ export function prefixOf(text) {
   return {offset,heading,task};
 }
 
+// A hashtag at the start of a logical line is both a heading and anchor.
+export function sectionTag(text){
+  const {offset}=prefixOf(text);
+  const match=/^#([a-z0-9][a-z0-9_-]{0,79})(?![\w-])/i.exec(text.slice(offset));
+  return match?{name:match[1],start:offset,end:offset+match[0].length}:null;
+}
+
 // The source URL remains exact. Prefer a meaningful local title from its
 // path (or search query) without fetching the destination or using an API.
 export function safeLinkLabel(value) {
@@ -111,8 +118,10 @@ function searchTooltip(name, destination, explicit, defaultGoogle) {
 
 export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=null}={}) {
   const {offset:prefix,heading,task}=prefixOf(text);
+  const section=sectionTag(text);
+  if(section)mark("heading",from,from);
   if(heading) {
-    mark(heading.style,from,from);
+    if(!section)mark(heading.style,from,from);
     mark(text.length>heading.end?"heading-syntax":"syntax",from+heading.start,from+heading.end);
   }
   if(task) {
@@ -182,19 +191,28 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
 
 // The sidebar follows the same actual page links as the editor, not arbitrary
 // hash characters inside URLs, copyable values or search queries.
-export function pageLinks(text) {
-  const names=new Set(), groups=[];
+export function pageAnchors(text) {
+  const locations=new Map(),groups=[];
+  let offset=0;
   for(const line of text.split("\n")) {
     const depth=/^[ \t]*/.exec(line)[0].replace(/\t/g,"    ").length;
     if(line.trim())while(groups.length && depth<=groups.at(-1).depth)groups.pop();
+    const prefix=prefixOf(line);
     if(!linePair(line))formatLine(line,0,(style,start,end,dest)=>{
-      if(style==="link page" && dest)names.add(dest.slice(1));
+      if(style!=="link page"||!dest)return;
+      const name=dest.slice(1);
+      // Prefer a section heading, then a leading hashtag, then a reference.
+      // Duplicate tags jump to the first best match in the document.
+      const rank=start===prefix.offset?(prefix.heading?3:2):1;
+      if(!locations.has(name)||locations.get(name).rank<rank)locations.set(name,{name,from:offset,rank});
     },{inheritedSearch:groups.at(-1)?.name??null});
     const group=searchGroup(line);
     if(group)groups.push({depth,name:group});
+    offset+=line.length+1;
   }
-  return [...names];
+  return [...locations.values()].sort((a,b)=>a.from-b.from).map(({name,from})=>({name,from}));
 }
+export function pageLinks(text){return pageAnchors(text).map(a=>a.name);}
 
 // Fetch metadata only for actual YouTube videos, never arbitrary destinations.
 // The original URL (including timestamps and playlist context) is retained.

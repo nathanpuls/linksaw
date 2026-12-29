@@ -1,4 +1,4 @@
-import {prefixOf} from "./format.mjs";
+import {prefixOf, sectionTag, linePair, webAddress} from "./format.mjs";
 
 // A logical line ends at a newline, regardless of visual wrapping.
 // A paragraph is a contiguous block of nonblank logical lines.
@@ -25,4 +25,20 @@ export function headingChange(line,level){
   }
   const start=line.from+/^[ \t]*/.exec(line.text)[0].length;
   return {from:start,to:start,insert:marker};
+}
+
+
+// The single # action creates or removes a section without rewriting its text.
+export function sectionChange(line){
+  const {offset,heading}=prefixOf(line.text);
+  const tag=sectionTag(line.text);
+  if(tag){
+    // Also remove a legacy heading prefix when toggling an old section off.
+    if(heading)return {from:line.from+heading.start,to:line.from+tag.start+1,insert:line.text.slice(heading.end,tag.start)};
+    return {from:line.from+tag.start,to:line.from+tag.start+1,insert:""};
+  }
+  const body=line.text.slice(offset);
+  if(!/^[a-z0-9]/i.test(body)||linePair(line.text)||webAddress(body))return null;
+  if(heading)return {from:line.from+heading.start,to:line.from+offset,insert:line.text.slice(heading.end,offset)+"#"};
+  return {from:line.from+offset,to:line.from+offset,insert:"#"};
 }

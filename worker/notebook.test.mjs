@@ -2,16 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { homepage } from "../scripts/build-home.mjs";
-import { migrateNote, migrateV2Note } from "../notebook/migrate.mjs";
-import { namedValue, youtubeVideoId, compactLabel } from "../notebook/format.mjs";
+import { migrateNote, migrateV2Note, migrateSections } from "../notebook/migrate.mjs";
+import { namedValue, youtubeVideoId, compactLabel, pageAnchors } from "../notebook/format.mjs";
 
 const html = homepage();
-function notebook(t, text, {mobile=false,fetch}={}) {
+function notebook(t, text, {mobile=false,fetch,pages={}}={}) {
   const opened = [], copied = [];
   const dom = new JSDOM(html, {
     url:"https://linksaw.com/", runScripts:"dangerously", pretendToBeVisual:true,
     beforeParse(w) {
-      w.localStorage.setItem("linksaw.notebook.v3", JSON.stringify({home:text}));
+      w.localStorage.setItem("linksaw.notebook.v3", JSON.stringify({home:text,...pages}));
       w.matchMedia = query => ({matches:query === '(pointer:coarse)' ? mobile : true,addListener(){},removeListener(){}});
       w.requestAnimationFrame = () => 1; w.scrollTo = () => {};
       if(fetch)w.fetch=fetch;
@@ -37,16 +37,16 @@ test("notebook formats Markdown, toggles tasks and preserves the original text o
   const text = "!News\n!!Today\n-**Read** *this* #news\n- [ ] Call\n<img src=x>";
   const {editor,source,click,key} = notebook(t,text);
   for(const [selector,label] of Object.entries({
-    ".heading":"News",".subheading":"Today",strong:"Read",em:"this",".task":"-",".page":"#news"
+    ".heading":"#News",strong:"Read",em:"this",".task":"-",".todo .page":"#news"
   })) assert.equal(editor.querySelector(selector).textContent,label);
   assert.equal(editor.querySelectorAll("img[src]").length,0);
   click(editor.querySelectorAll(".task")[1]);
   assert.equal(editor.querySelector(".done .task").textContent,"- [x]");
   key("z",{ctrlKey:true});
-  assert.equal(source(),text);
+  assert.equal(source(),migrateSections(text));
 });
 
-test("@ searches send only the activated line and hashtags open local notes", t=>{
+test("@ searches send only the activated line and hashtags jump to sections", t=>{
   const {opened,editor,key,click,window} = notebook(t,"private note\n#news\n@C++ & café #1");
   assert.equal(opened.length,0);
   key("Enter");
@@ -60,7 +60,8 @@ test("@ searches send only the activated line and hashtags open local notes", t=
   assert.equal(target,"_self");
   assert.equal(flags,"noopener,noreferrer");
   click(editor.querySelector(".page"));
-  assert.equal(window.location.hash,"#news");
+  assert.equal(window.document.querySelector("[data-anchor=news]").getAttribute("aria-current"),"location");
+  assert.deepEqual(Object.keys(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3"))),["home"]);
   assert.equal(opened.length,1);
 });
 
@@ -127,9 +128,9 @@ test("single dash becomes a task and prefixes compose with links and emphasis", 
   assert.equal(editor.querySelector(".todo strong").textContent,"Call");
   assert.equal(editor.querySelector(".heading.todo .named").textContent,"Maps");
   click(editor.querySelector(".todo .task"));
-  assert.equal(source(),text.replace("-**Call**","-[x]**Call**"));
+  assert.equal(source(),migrateSections(text).replace("-**Call**","-[x]**Call**"));
   click(editor.querySelector(".done .task"));
-  assert.equal(source(),text);
+  assert.equal(source(),migrateSections(text));
   click(editor.querySelector(".heading .named"));
   assert.equal(opened[0][0],"https://google.com/");
   key("z",{ctrlKey:true});
@@ -353,41 +354,41 @@ test("old local and shared notebooks migrate separately, keeping original data b
   }});
   t.after(()=>dom.window.close());
   await new Promise(r=>setTimeout(r,50));
-  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"Other#other");
+  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"#Other#other");
   assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),primary);
-  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:"!Heading\n#news\n@flowers",news:"-Call"});
-  assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId)),{home:"!Other\n#other",other:"@ Amazon wallet"});
+  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:"#Heading\n#news\n@flowers",news:"-Call"});
+  assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId)),{home:"#Other\n#other",other:"@ Amazon wallet"});
 });
 
 test("no-space headings and tasks compose with page links; Return writes a newline",t=>{
   const text="!Heading\n#Projects\n!#Ideas\n-Buy milk\n- [x] Done\n@Coffee shops\n@Maps\n  Houston";
   const {editor,click,key,source,opened,window}=notebook(t,text);
-  assert.equal(editor.querySelector(".heading .page").textContent,"#Ideas");
+  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas").textContent,"#Ideas");
   assert.equal(editor.querySelectorAll(".task").length,2);
   click(editor.querySelector(".task"));
-  assert.equal(source(),text.replace("-Buy milk","-[x]Buy milk"));
+  assert.equal(source(),migrateSections(text).replace("-Buy milk","-[x]Buy milk"));
   click(editor.querySelector(".task"));
-  assert.equal(source(),text);
+  assert.equal(source(),migrateSections(text));
   click(editor.querySelectorAll(".search")[0]);
   assert.equal(new URL(opened[0][0]).searchParams.get("q"),"Coffee shops");
-  click(editor.querySelector(".heading .page"));
-  assert.equal(window.location.hash,"#Ideas");
+  click([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas"));
+  assert.equal(window.document.querySelector("[data-anchor=Ideas]").getAttribute("aria-current"),"location");
   assert.equal(opened.length,1);
 });
 
 test("inactive formatting hides syntax without changing source and Alt-click reveals local link syntax",async t=>{
   const text="!Heading\n!#Ideas\n**Bold** *Italic*\n@Coffee shops\n";
   const {editor,window,source,click}=notebook(t,text);
-  assert.equal(editor.querySelector(".heading").textContent,"Heading");
-  assert.equal(editor.querySelector(".heading .page").textContent,"#Ideas");
+  assert.equal(editor.querySelector(".heading").textContent,"#Heading");
+  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas").textContent,"#Ideas");
   const em=editor.querySelector("em");
   assert.equal(em.closest(".cm-line").textContent,"Bold Italic");
   assert.equal(editor.querySelector(".search").textContent,"Coffee shops");
-  click(editor.querySelector(".heading .page"),true);
-  assert.equal(editor.querySelector(".heading .page").textContent,"#Ideas");
-  assert.equal(editor.querySelector(".heading .page").closest(".cm-line").textContent,"#Ideas");
+  click([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas"),true);
+  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas").textContent,"#Ideas");
+  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas").closest(".cm-line").textContent,"#Ideas");
   assert.equal(window.location.hash,"");
-  assert.equal(source(),text);
+  assert.equal(source(),migrateSections(text));
 });
 
 test("active named links, tasks and compact URL source reveal without changing data",t=>{
@@ -478,10 +479,10 @@ test("v2 heading and page source migrate once, retaining URLs, search queries, a
   }});
   t.after(()=>dom.window.close());
   await new Promise(r=>setTimeout(r,50));
-  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"Shared#Projects");
+  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"#Shared#Projects");
   assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v2"),primary);
-  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:converted,Projects:"-Call"});
-  assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId)),{home:"!Shared\n#Projects",Projects:"!!Notes"});
+  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:migrateSections(converted),Projects:"-Call"});
+  assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId)),{home:"#Shared\n#Projects",Projects:"#Notes"});
 });
 
 test("pasted article links get meaningful labels with no changes to the target address",t=>{
@@ -544,16 +545,16 @@ test("search pop-up edits a query, preserves inheritance, and lets users overrid
   assert.ok(source().includes("@YouTube funny otters\n"));assert.equal(popup.hidden,true);
 });
 
-test("sidebar collects only real Home page links, deduplicates and preserves order",t=>{
+test("sidebar collects real section anchors, deduplicates and preserves order",t=>{
   const {window,editor,click,source}=notebook(t,"!#Projects\n#Ideas #Projects\n-**#Family**\nhttps://example.com/#fragment\n@coffee #search\nAddress=Use #value\n[example #label](https://example.com)\n#home");
   const doc=window.document,links=()=>[...doc.querySelectorAll("#page-list a")];
   assert.deepEqual(links().map(a=>a.textContent),["Home","#Projects","#Ideas","#Family"]);
   assert.equal(links()[0].getAttribute("aria-current"),"page");
-  click(links()[1]);assert.equal(window.location.hash,"#Projects");
-  assert.equal(links()[1].getAttribute("aria-current"),"page");
-  assert.equal(editor.textContent,"");
+  click(links()[1]);assert.equal(window.location.hash,"");
+  assert.equal(links()[1].getAttribute("aria-current"),"location");
+  assert.ok(editor.textContent.includes("#Projects"));
   click(links()[0]);assert.ok(editor.textContent.includes("#Projects"));
-  assert.equal(source().split("\n")[0],"!#Projects");
+  assert.equal(source().split("\n")[0],"#Projects");
 });
 
 test("sidebar follows edits and hides when no page links remain",t=>{
@@ -633,17 +634,47 @@ test("public article title lookup and Amazon URL slug share the paste flow",asyn
   assert.equal(compactLabel("https://www.amazon.com/Compact-Travel-Mug/dp/B0ABCDEF12/ref=sr_1"),"Compact Travel Mug");
 });
 
-test("heading notation remains hidden at the active caret, source and navigation remain intact",t=>{
+test("legacy headings migrate to visible hashtag sections with original backup",t=>{
   const text="!Heading\n!!Subheading";
   const {editor,key,source,window}=notebook(t,text);
-  assert.equal(editor.querySelector(".subheading").textContent,"Subheading");
+  assert.equal(editor.querySelectorAll(".heading")[1].textContent,"#Subheading");
   key("Home");
-  assert.equal(editor.querySelector(".subheading").textContent,"Subheading");
+  assert.equal(editor.querySelectorAll(".heading")[1].textContent,"#Subheading");
   key("ArrowUp");
-  assert.equal(editor.querySelector(".heading").textContent,"Heading");
-  assert.equal(source(),text);
-  assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,9);
+  assert.equal(editor.querySelector(".heading").textContent,"#Heading");
+  assert.equal(source(),"#Heading\n#Subheading");
+  assert.equal(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3.before-sections")).home,text);
+  assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,7);
   assert.equal(window.document.querySelector("#page-editor"),null);
   assert.equal(window.document.querySelector("#line-actions-toggle"),null);
   assert.ok(window.document.querySelector("#line-actions").contains(window.document.querySelector("#preview")));
+});
+
+
+test("heading hashtags take priority over earlier references without collecting URL fragments",()=>{
+  const text="See #Projects\n#Ideas\n!#Projects\nhttps://example.com/#hidden\n@search #ignore";
+  assert.deepEqual(pageAnchors(text),[{name:"Ideas",from:14},{name:"Projects",from:21}]);
+});
+
+test("separate pages remain reachable from Pages without converting or replacing their text",t=>{
+  const {window,editor,click,source}=notebook(t,"#Projects\n!#New",{pages:{Projects:"Old project content",Orphan:"Unlinked page"}});
+  const doc=window.document;
+  click(doc.querySelector("[data-anchor=Projects]"));
+  assert.equal(source(),"#Projects\n#New");
+  assert.ok(editor.textContent.includes("#Projects"));
+  click(doc.querySelector("[data-page=Projects]"));
+  assert.equal(window.location.hash,"#Projects");
+  assert.equal(editor.textContent,"Old project content");
+  click(doc.querySelector("[data-page=Orphan]"));
+  assert.equal(editor.textContent,"Unlinked page");
+  assert.equal(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")).Projects,"Old project content");
+});
+
+
+test("ordinary hashtag sections are headings while inline references remain normal text",t=>{
+  const {editor,window}=notebook(t,"#Weekend plans\nSee #Weekend later");
+  assert.equal(editor.querySelector(".heading").textContent,"#Weekend plans");
+  assert.equal(editor.querySelectorAll(".heading").length,1);
+  assert.equal(window.document.querySelectorAll("[data-anchor=Weekend]").length,1);
+  assert.equal(migrateSections("!Weekend plans\n!!Notes\n!#Things\n!Google=https://google.com\n!-Call Mom"),"#Weekend plans\n#Notes\n#Things\n!Google=https://google.com\n-#Call Mom");
 });

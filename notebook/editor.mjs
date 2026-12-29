@@ -1,8 +1,8 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory} from "@codemirror/commands";
-import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink} from "./format.mjs";
-import {headingChange, removeLineRange} from "./line-actions.mjs";
+import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink} from "./format.mjs";
+import {sectionChange, removeLineRange} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -270,9 +270,9 @@ export function createEditor({go,change,flash}) {
       }
     }
   }
-  function applyHeading(lines,level){
-    const changes=lines.map(line=>headingChange(line,level));
-    view.dispatch({changes,userEvent:"input.format"});
+  function applySection(lines){
+    const changes=lines.map(sectionChange).filter(Boolean);
+    if(changes.length)view.dispatch({changes,userEvent:"input.format"});
     view.focus();
   }
   function selectionLines(range=view.state.selection.main){
@@ -281,7 +281,7 @@ export function createEditor({go,change,flash}) {
     return Array.from({length:last-first+1},(_,i)=>doc.line(first+i)).filter(line=>line.text.trim());
   }
   function formatSelection(kind,range=view.state.selection.main) {
-    if(kind==="heading"||kind==="subheading"){applyHeading(selectionLines(),kind==="heading"?1:2);return;}
+    if(kind==="page"){hideSelectionActions();applySection(selectionLines());return;}
     if(kind==="link"){hideSelectionActions();createOrEditLink();return;}
     const {from,to,empty}=range;
     if(empty||from===to)return;
@@ -322,9 +322,6 @@ export function createEditor({go,change,flash}) {
     lineMenu.style.top=Math.max(8,bottom+h+8<=height?bottom:top-h)+"px";
   }
   function isPageAction(action){return action?.style==="link page";}
-  function pageName(value){
-    return String(value).normalize("NFKD").replace(/\p{M}/gu,"").trim().replace(/[^a-z0-9_-]+/gi,"-").replace(/^[^a-z0-9]+/i,"").replace(/-+$/,"").slice(0,80);
-  }
   function showInlineAction(action){
     if(!action)return;
     if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
@@ -335,11 +332,6 @@ export function createEditor({go,change,flash}) {
   function openLineMenu(){
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const line=view.state.doc.lineAt(lineTarget.from);
-    const heading=prefixOf(line.text).heading?.style;
-    for(const [kind,style] of [["heading","heading"],["subheading","subheading"]]){
-      const button=lineMenu.querySelector('[data-line="'+kind+'"]');button.setAttribute("aria-pressed",String(heading===style));
-      button.title=heading===style?"Remove "+kind:kind==="heading"?"Heading":"Subheading";
-    }
     lineMenu.hidden=false;
     showDestination(hovered && hovered.start>=line.from && hovered.end<=line.to?hovered:null);hideSelectionActions();
     const lineActions=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&(isPageAction(a)||canEditAction(a)));
@@ -349,8 +341,8 @@ export function createEditor({go,change,flash}) {
     for(const kind of ["bold","italic"])lineMenu.querySelector('[data-line="'+kind+'"]').disabled=existing||!body.trim();
     for(const kind of ["link","search","page"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
-      const match=lineActions.some(a=>kind==="page"?isPageAction(a):kind==="search"?!!a.search:!a.search&&!isPageAction(a));
-      button.disabled=existing&&!match;
+      const match=kind==="page"?!!sectionTag(line.text):lineActions.some(a=>kind==="search"?!!a.search:!a.search&&!isPageAction(a));
+      button.disabled=kind==="page"?!sectionChange(line):existing&&!match;
       button.setAttribute("aria-pressed",String(match));
     }
     lineEditSelect.replaceChildren(...lineEditable.map((action,index)=>{
@@ -378,23 +370,12 @@ export function createEditor({go,change,flash}) {
     if(kind==="delete-line"){
       const removal=removeLineRange(doc,line.from,line.to);
       hideLineActions();
+      view.dispatch({selection:{anchor:line.from+prefixOf(line.text).offset}});
       view.dispatch({changes:removal,selection:{anchor:Math.min(removal.from,doc.length-(removal.to-removal.from))},annotations:isolateHistory.of("full"),userEvent:"delete.line"});
       view.focus();
       return;
     }
-    if(kind==="page"){
-      const existing=[...view.state.field(layout).actions.values()].find(a=>isPageAction(a)&&a.start>=line.from&&a.end<=line.to);
-      hideLineActions();
-      if(existing){
-        view.focus();
-        view.dispatch({selection:{anchor:existing.start+1,head:existing.end},effects:syntaxFocus.of(true)});
-      }else{
-        const insert="#"+pageName(doc.sliceString(start,line.to));
-        view.dispatch({changes:{from:start,to:line.to,insert},selection:{anchor:start+insert.length},userEvent:"input.complete"});
-        view.focus();
-      }
-      return;
-    }
+    if(kind==="page"){hideLineActions();applySection([line]);return;}
     if(["link","search"].includes(kind)){
       const existing=lineEditable.find(a=>kind==="search"?!!a.search:!a.search);
       const body=doc.sliceString(start,line.to);
@@ -408,9 +389,6 @@ export function createEditor({go,change,flash}) {
     }
     hideLineActions();
     if(kind==="bold"||kind==="italic"){formatSelection(kind,{from:start,to:line.to,empty:start===line.to});return;}
-    if(["heading","subheading","plain"].includes(kind)){
-      applyHeading([line],kind==="heading"?1:kind==="subheading"?2:0);return;
-    }
 
   });
   selectionMenu.addEventListener("click",e=>{
@@ -777,7 +755,7 @@ export function createEditor({go,change,flash}) {
     if(hovered===action)return;
     hovered=action;
     // The destination is part of the hover toolbar, never its own floating popup.
-    if(lineMenu.hidden || (lineTarget && (!action || view.state.doc.lineAt(action.start).from===lineTarget.from))){
+    if(lineMenu.hidden || (lineTarget && action && view.state.doc.lineAt(action.start).from===lineTarget.from)){
       showDestination(action);
       if(!lineMenu.hidden)positionLineMenu();
     }
@@ -950,6 +928,13 @@ export function createEditor({go,change,flash}) {
         pendingTitles.clear();hideLineActions();hideSelectionActions();
         view.setState(stateFor(name,text,Math.min(view.state.selection.main.head,text.length)));
       }
+    },
+    jumpTo(from) {
+      hide();hideSuggestions();hideLineActions();hideSelectionActions();
+      view.contentDOM.blur();
+      const line=view.state.doc.lineAt(Math.min(from,view.state.doc.length));
+      const anchor=line.from+prefixOf(line.text).offset;
+      view.dispatch({selection:{anchor},effects:[syntaxFocus.of(false),EditorView.scrollIntoView(anchor,{y:"start",yMargin:72})]});
     },
     lock() { parent.inert = true;hideLineActions();hideSelectionActions(); },
     reset() { pendingTitles.clear();pages.clear(); },

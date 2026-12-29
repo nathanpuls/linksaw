@@ -1,4 +1,4 @@
-import { namedValue, webAddress } from "./format.mjs";
+import { namedValue, webAddress, prefixOf, sectionTag, linePair, searchGroup } from "./format.mjs";
 import { searchAddress } from "./searches.mjs";
 
 // v1 used #page for pages, # heading for headings, and /query for Google.
@@ -101,5 +101,22 @@ export function migrateV2Note(text){
       result+=v2Links(body.slice(last,m.index))+m[0];last=m.index+m[0].length;
     }
     return prefix+result+v2Links(body.slice(last));
+  }).join("\n");
+}
+
+
+// Retire the old ! heading syntax for ordinary headings, keeping specialized
+// legacy link/search headings intact so their destinations are not changed.
+export function migrateSections(text){
+  const groups=[];
+  return text.split("\n").map(line=>{
+    const depth=/^[ \t]*/.exec(line)[0].replace(/\t/g,"    ").length;
+    if(line.trim())while(groups.length&&depth<=groups.at(-1))groups.pop();
+    const {heading,offset}=prefixOf(line),body=line.slice(offset);
+    const group=searchGroup(line);if(group)groups.push(depth);
+    if(!heading)return line;
+    const tag=sectionTag(line);
+    if(!tag&&(!/^[a-z0-9]/i.test(body)||linePair(line)||webAddress(body)||groups.length))return line;
+    return line.slice(0,heading.start)+line.slice(heading.end,offset)+(tag?"":"#")+body;
   }).join("\n");
 }
