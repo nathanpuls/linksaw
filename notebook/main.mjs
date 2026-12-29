@@ -75,13 +75,10 @@ function flash(message, persistent = false) {
 
 function normalize(data, version=3, sections=true) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid notebook");
-  const result = Object.create(null);
-  for (const [name, value] of Object.entries(data)) {
-    if (!NAME.test(name) || typeof value !== "string") throw Error("Invalid page");
-    const converted=version===1 ? migrateV2Note(migrateNote(value)) : version===2 ? migrateV2Note(value) : value;
-    result[name]=sections?migrateSections(converted):converted;
-  }
-  if (!Object.hasOwn(result, "home")) result.home = "";
+  const value=data.home??"";
+  if(typeof value!=="string")throw Error("Invalid notebook");
+  const converted=version===1 ? migrateV2Note(migrateNote(value)) : version===2 ? migrateV2Note(value) : value;
+  const result={home:sections?migrateSections(converted):converted};
   if ([oldWelcome,previousWelcome,legacyWelcome,V1_WELCOME,V2_WELCOME,V3_WELCOME].includes(data.home)) result.home = WELCOME;
   return result;
 }
@@ -89,7 +86,11 @@ function normalize(data, version=3, sections=true) {
 function persist() {
   try {
     if(snapshotId) sessionStorage.setItem(snapshotKey(snapshotId),JSON.stringify(notebook));
-    else localStorage.setItem(KEY, JSON.stringify(notebook));
+    else {
+      localStorage.setItem(KEY,JSON.stringify(notebook));
+      // Retire old page stores only after the current whiteboard has saved.
+      for(const key of [OLD_KEY,V2_KEY,KEY+".before-sections"])localStorage.removeItem(key);
+    }
     if (storageWarning) { storageWarning = ""; status.textContent = ""; }
   } catch {
     storageWarning = "Unable to save locally. Keep this tab open or copy the address.";
@@ -101,13 +102,7 @@ function load() {
   try {
     const saved = localStorage.getItem(KEY);
     if(saved!==null){
-      const original=JSON.parse(saved),converted=normalize(original);
-      if(JSON.stringify(original)!==JSON.stringify(converted)){
-        try{
-          if(localStorage.getItem(KEY+".before-sections")===null)localStorage.setItem(KEY+".before-sections",saved);
-        }catch{return normalize(original,3,false);}
-      }
-      return converted;
+      return normalize(JSON.parse(saved));
     }
     const previous=localStorage.getItem(V2_KEY);
     if(previous!==null)return normalize(JSON.parse(previous),2);
@@ -148,7 +143,7 @@ function updateMenu() {
       link.textContent=type==="top"?"Top":"#"+name;
       link.addEventListener("click",event=>{
         event.preventDefault();closeMenu();
-        if(type==="anchor")jump(name);
+        if(type==="anchor")jump(name,true);
         else {activeAnchor=null;editor.jumpTo(0);updateMenu();updateAddress();}
       });
       return link;
@@ -160,9 +155,14 @@ function updateMenu() {
     else link.removeAttribute("aria-current");
   }
 }
-function jump(name){
-  const section=anchors().find(a=>a.name===name);
-  if(section){activeAnchor=name;editor.jumpTo(section.from);updateMenu();updateAddress();}
+function jump(name,focus=false){
+  const sections=anchors(),section=sections.find(a=>a.name===name);
+  if(section){
+    activeAnchor=name;
+    const next=sections.find(a=>a.from>section.from);
+    editor.jumpTo(section.from,focus?next?.from??notebook.home.length+1:null);
+    updateMenu();updateAddress();
+  }
 }
 menuButton.addEventListener("click",()=>{
   const open=sidebar.classList.toggle("menu-open");
@@ -190,13 +190,8 @@ function show() {
 }
 
 function parseRoute() {
-  const hash=location.hash.slice(1), separator=hash.indexOf("?");
-  // Read previous #home?s=... URLs as well as the new #s=... format.
-  const modern=separator<0 && hash.includes("=");
-  const params=new URLSearchParams(modern?hash:separator<0?"":hash.slice(separator+1));
-  let oldName=modern?"":separator<0?hash:hash.slice(0,separator);
-  try { oldName=decodeURIComponent(oldName); } catch { oldName=""; }
-  return {anchor:params.get("a")??(oldName!=="home"&&NAME.test(oldName)?oldName:null),snapshot:params.get("s")??params.get("state")};
+  const params=new URLSearchParams(location.hash.slice(1));
+  return {anchor:params.get("a"),snapshot:params.get("s")};
 }
 
 function base64url(bytes) {
@@ -220,9 +215,9 @@ async function unpack(snapshot) {
   const [format, encoded, extra] = snapshot.split(".");
   if (extra !== undefined || !encoded) throw Error("Invalid snapshot");
   let bytes = fromBase64url(encoded);
-  if (["gz","gz2","gz3"].includes(format)) bytes = await transform(bytes,new DecompressionStream("gzip"));
-  else if (!["raw","raw2","raw3"].includes(format)) throw Error("Unknown snapshot format");
-  return normalize(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)),format.endsWith("3")?3:format.endsWith("2")?2:1);
+  if (format==="gz3") bytes = await transform(bytes,new DecompressionStream("gzip"));
+  else if (format!=="raw3") throw Error("Unknown snapshot format");
+  return normalize(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)),3);
 }
 
 async function route() {
@@ -240,7 +235,7 @@ async function route() {
     try {
       let incoming=null;
       if(entry?.localPage && nextId) {
-        try { const saved=sessionStorage.getItem(snapshotKey(nextId)); if(saved)incoming=normalize(JSON.parse(saved)); else { const previous=sessionStorage.getItem(V2_KEY+".snapshot."+nextId); if(previous)incoming=normalize(JSON.parse(previous),2); else { const legacy=sessionStorage.getItem(OLD_KEY+".snapshot."+nextId); if(legacy)incoming=normalize(JSON.parse(legacy),1); } } } catch {}
+        try { const saved=sessionStorage.getItem(snapshotKey(nextId)); if(saved)incoming=normalize(JSON.parse(saved));  } catch {}
       }
       incoming ??= await unpack(snapshot);
       if(id!==routing)return;
@@ -297,4 +292,14 @@ window.addEventListener("storage",event=>{
 
 notebook = load();
 persist();
+try {
+  for(let i=sessionStorage.length-1;i>=0;i--){
+    const key=sessionStorage.key(i);
+    if(key.startsWith(OLD_KEY+".snapshot.")||key.startsWith(V2_KEY+".snapshot."))sessionStorage.removeItem(key);
+    else if(key.startsWith(KEY+".snapshot.")){
+      const saved=JSON.parse(sessionStorage.getItem(key));
+      sessionStorage.setItem(key,JSON.stringify(normalize(saved)));
+    }
+  }
+}catch { /* The current board remains usable if session storage is restricted. */ }
 route();

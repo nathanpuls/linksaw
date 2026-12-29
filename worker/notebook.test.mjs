@@ -187,7 +187,7 @@ test("shared snapshot opens independently and retains source notebook data",asyn
   const primary=JSON.stringify({home:"Keep my own notes"});
   const detached=JSON.stringify({home:"Another person's notes",news:"News"});
   const data=Buffer.from(detached).toString("base64url");
-  const dom=new JSDOM(html,{url:"https://linksaw.com/#home?s=raw3."+data,runScripts:"dangerously",pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:"https://linksaw.com/#s=raw3."+data,runScripts:"dangerously",pretendToBeVisual:true,beforeParse(w){
     w.localStorage.setItem("linksaw.notebook.v3",primary);
     w.matchMedia=()=>({matches:true,addListener(){},removeListener(){}});
     w.requestAnimationFrame=()=>1;w.scrollTo=()=>{};
@@ -197,7 +197,7 @@ test("shared snapshot opens independently and retains source notebook data",asyn
   await new Promise(r=>setTimeout(r,50));
   assert.equal(dom.window.document.querySelector(".cm-content").textContent,"Another person's notes");
   assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v3"),primary);
-  assert.equal(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId),detached);
+  assert.equal(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId),JSON.stringify({home:"Another person's notes"}));
 });
 
 test("checked task source is hidden rather than wrapped inside its checkbox",t=>{
@@ -342,7 +342,7 @@ test("migrate old syntax once without rewriting URLs, named values or search que
   assert.equal(migrateNote(old),expected);
 });
 
-test("old local and shared notebooks migrate separately, keeping original data backed up",async t=>{
+test("old local notebook migrates its whiteboard and retires old page URLs",async t=>{
   const primary=JSON.stringify({home:"# Heading\n#news\n/flowers",news:"- Call"});
   const detached=JSON.stringify({home:"# Other\n#other",other:"/Amazon wallet"});
   const data=Buffer.from(detached).toString("base64url");
@@ -354,10 +354,10 @@ test("old local and shared notebooks migrate separately, keeping original data b
   }});
   t.after(()=>dom.window.close());
   await new Promise(r=>setTimeout(r,50));
-  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"#Other#other");
-  assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),primary);
-  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:"#Heading\n#news\n@flowers",news:"-Call"});
-  assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId)),{home:"#Other\n#other",other:"@ Amazon wallet"});
+  assert.match(dom.window.document.querySelector(".cm-content").textContent,/#Heading#news/);
+  assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),null);
+  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:"#Heading\n#news\n@flowers"});
+  assert.equal(dom.window.sessionStorage.length,0);
 });
 
 test("no-space headings and tasks compose with page links; Return writes a newline",t=>{
@@ -464,7 +464,7 @@ test("only unclear destinations show short previews",t=>{
   hover(editor.querySelector(".task"));assert.equal(preview.hidden,true);assert.equal(opened.length,0);
 });
 
-test("v2 heading and page source migrate once, retaining URLs, search queries, and old backups",async t=>{
+test("v2 whiteboard migrates once, retaining URLs and search queries",async t=>{
   const old="#Heading\n##Small\n#/Ideas\n/Projects\nSee /other and https://example.com/path/#fragment\n#-Call Mom\n@Maps\n  houston /parks\n@ Google /lookup\nAddress=Use /here";
   const converted="!Heading\n!!Small\n!#Ideas\n#Projects\nSee #other and https://example.com/path/#fragment\n!-Call Mom\n@Maps\n  houston /parks\n@ Google /lookup\nAddress=Use /here";
   assert.equal(migrateV2Note(old),converted);
@@ -479,10 +479,10 @@ test("v2 heading and page source migrate once, retaining URLs, search queries, a
   }});
   t.after(()=>dom.window.close());
   await new Promise(r=>setTimeout(r,50));
-  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"#Shared#Projects");
-  assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v2"),primary);
-  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:migrateSections(converted),Projects:"-Call"});
-  assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId)),{home:"#Shared\n#Projects",Projects:"#Notes"});
+  assert.match(dom.window.document.querySelector(".cm-content").textContent,/#Heading#Small#Ideas#Projects/);
+  assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v2"),null);
+  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:migrateSections(converted)});
+  assert.equal(dom.window.sessionStorage.length,0);
 });
 
 test("pasted article links get meaningful labels with no changes to the target address",t=>{
@@ -637,7 +637,7 @@ test("public article title lookup and Amazon URL slug share the paste flow",asyn
   assert.equal(compactLabel("https://www.amazon.com/Compact-Travel-Mug/dp/B0ABCDEF12/ref=sr_1"),"Compact Travel Mug");
 });
 
-test("legacy headings migrate to visible hashtag sections with original backup",t=>{
+test("legacy headings migrate to visible hashtag sections without retaining old backup",t=>{
   const text="!Heading\n!!Subheading";
   const {editor,key,source,window}=notebook(t,text);
   assert.equal(editor.querySelectorAll(".heading")[1].textContent,"#Subheading");
@@ -646,7 +646,7 @@ test("legacy headings migrate to visible hashtag sections with original backup",
   key("ArrowUp");
   assert.equal(editor.querySelector(".heading").textContent,"#Heading");
   assert.equal(source(),"#Heading\n#Subheading");
-  assert.equal(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3.before-sections")).home,text);
+  assert.equal(window.localStorage.getItem("linksaw.notebook.v3.before-sections"),null);
   assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,7);
   assert.equal(window.document.querySelector("#page-editor"),null);
   assert.equal(window.document.querySelector("#line-actions-toggle"),null);
@@ -659,7 +659,7 @@ test("heading hashtags take priority over earlier references without collecting 
   assert.deepEqual(pageAnchors(text),[{name:"Ideas",from:14},{name:"Projects",from:21}]);
 });
 
-test("legacy pages are preserved in storage but no longer navigable or listed",t=>{
+test("legacy pages are removed from storage and navigation",t=>{
   const {window,editor,click,source}=notebook(t,"#Projects\n!#New",{pages:{Projects:"Old project content",Orphan:"Unlinked page"}});
   const doc=window.document;
   click(doc.querySelector("[data-anchor=Projects]"));
@@ -667,8 +667,7 @@ test("legacy pages are preserved in storage but no longer navigable or listed",t
   assert.ok(editor.textContent.includes("#Projects"));
   assert.equal(doc.querySelectorAll("[data-page]").length,0);
   assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["Top","#Projects","#New"]);
-  assert.equal(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")).Projects,"Old project content");
-  assert.equal(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")).Orphan,"Unlinked page");
+  assert.deepEqual(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")),{home:"#Projects\n#New"});
 });
 test("legacy page data alone does not show a sidebar",t=>{
   const {window}=notebook(t,"Plain note",{pages:{Old:"Old content"}});
@@ -704,4 +703,15 @@ test("successful copy is silent while failed copy still explains the problem",as
   await Promise.resolve();
   await Promise.resolve();
   assert.match(status.textContent,/Copy unavailable/);
+});
+
+test("sidebar focus hides other sections without changing the note, scrolling restores them",t=>{
+  const text="Before\n#One\nFirst\n#Two\nSecond\n#Three";
+  const {window,editor,click,source}=notebook(t,text);
+  click(window.document.querySelector("[data-anchor=Two]"));
+  assert.deepEqual([...editor.querySelectorAll(".outside-focus-section")].map(e=>e.textContent),["Before","#One","First","#Three"]);
+  assert.equal(source(),text);
+  window.dispatchEvent(new window.WheelEvent("wheel"));
+  assert.equal(editor.querySelectorAll(".outside-focus-section").length,0);
+  assert.equal(source(),text);
 });

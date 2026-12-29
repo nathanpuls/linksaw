@@ -136,6 +136,30 @@ const layout = StateField.define({
   ],
 });
 
+// Keep the full document and its geometry intact. Focus only changes the
+// visibility of rows, so revealing them cannot shift the scroll position.
+const sectionFocus=StateEffect.define();
+const focusedSection=StateField.define({
+  create:()=>null,
+  update(range,tr){
+    for(const effect of tr.effects)if(effect.is(sectionFocus))return effect.value;
+    if(!range)return null;
+    if(tr.docChanged)range={from:tr.changes.mapPos(range.from,-1),to:tr.changes.mapPos(Math.min(range.to,tr.startState.doc.length),1)+(range.to>tr.startState.doc.length?1:0)};
+    if(tr.selection&&tr.newSelection.ranges.some(r=>r.from<range.from||r.to>=range.to))return null;
+    return range;
+  },
+  provide:field=>EditorView.decorations.compute([field,"doc"],state=>{
+    const range=state.field(field);
+    if(!range)return Decoration.none;
+    const marks=[];
+    for(let n=1;n<=state.doc.lines;n++){
+      const from=state.doc.line(n).from;
+      if(from<range.from||from>=range.to)marks.push(Decoration.line({class:"outside-focus-section"}).range(from));
+    }
+    return Decoration.set(marks);
+  })
+});
+
 export function createEditor({go,change,flash}) {
   const parent = document.querySelector("#editor");
   const preview = document.querySelector("#preview");
@@ -731,7 +755,7 @@ export function createEditor({go,change,flash}) {
   ];
   function stateFor(name,text,anchor=text.length) {
     return EditorState.create({doc:text,selection:{anchor},extensions:[
-      history(),layout,EditorView.lineWrapping,
+      history(),layout,focusedSection,EditorView.lineWrapping,
       EditorView.contentAttributes.of({"aria-label":"Linksaw — "+name,spellcheck:"false",autocapitalize:"off",autocomplete:"off"}),
       keymap.of([...keys,...historyKeymap,...defaultKeymap]),
       EditorView.domEventHandlers({paste:smartPaste}),
@@ -764,7 +788,22 @@ export function createEditor({go,change,flash}) {
     if(lineMenu.contains(event.relatedTarget))return;
     if(lineMenu.hidden)hide();
   });
-  window.addEventListener("scroll",hide,true);
+  let focusScrollReady=false,focusScrollGeneration=0,focusScrollY=0;
+  function revealSections(){
+    if(view?.state.field(focusedSection)){
+      ++focusScrollGeneration;focusScrollReady=false;
+      view.dispatch({effects:sectionFocus.of(null)});
+    }
+  }
+  window.addEventListener("wheel",revealSections,{passive:true,capture:true});
+  window.addEventListener("touchmove",revealSections,{passive:true,capture:true});
+  window.addEventListener("keydown",event=>{
+    if(["PageUp","PageDown","Home","End","ArrowUp","ArrowDown"," "].includes(event.key)&&!view?.hasFocus)revealSections();
+  },true);
+  window.addEventListener("scroll",()=>{
+    hide();
+    if(focusScrollReady&&window.scrollY!==focusScrollY)revealSections();
+  },true);
   window.addEventListener("blur",()=>{hide();hideSuggestions();});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){hide();hideSuggestions();}});
   // Clicking an action must not move the caret onto its line.
@@ -912,6 +951,7 @@ export function createEditor({go,change,flash}) {
   return {
     show(name,text) {
       pendingTitles.clear();
+      revealSections();
       hide(); hideSuggestions();  hideLineActions();hideSelectionActions();closeLinkEditor();closeSearchEditor();
       parent.inert = false;
       const previous = pages.get(name);
@@ -929,12 +969,19 @@ export function createEditor({go,change,flash}) {
         view.setState(stateFor(name,text,Math.min(view.state.selection.main.head,text.length)));
       }
     },
-    jumpTo(from) {
+    jumpTo(from,end=null) {
       hide();hideSuggestions();hideLineActions();hideSelectionActions();
       view.contentDOM.blur();
       const line=view.state.doc.lineAt(Math.min(from,view.state.doc.length));
       const anchor=line.from+prefixOf(line.text).offset;
-      view.dispatch({selection:{anchor},effects:[syntaxFocus.of(false),EditorView.scrollIntoView(anchor,{y:"start",yMargin:72})]});
+      const generation=++focusScrollGeneration;
+      focusScrollReady=false;
+      view.dispatch({selection:{anchor},effects:[syntaxFocus.of(false),sectionFocus.of(end===null?null:{from:line.from,to:end}),EditorView.scrollIntoView(anchor,{y:"start",yMargin:72})]});
+      if(end!==null)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(generation!==focusScrollGeneration)return;
+        focusScrollY=window.scrollY;
+        focusScrollReady=true;
+      }));
     },
     lock() { parent.inert = true;hideLineActions();hideSelectionActions(); },
     reset() { pendingTitles.clear();pages.clear(); },
