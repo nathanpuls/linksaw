@@ -79,7 +79,7 @@ The Worker exchanges the Google authorization code with its server-side client s
 Run `npm run publish:home` after editing `web/index.html` or `notebook/*.mjs`. It bundles the notebook into a single HTML file and uploads just that file to the private Cloudflare R2 bucket using local Wrangler OAuth. The apex Worker reads it on each request. Worker and app changes still use the full production deployment. The bundled homepage is a fallback only. The marketing archive stays out of the build.
 
 ### Named values
-Use one entry per line, with no spaces around the first equals sign. For example, `AI news=https://google.com/search?q=ai+news` opens in the current tab and `Address=123 Main Street` copies text. Press Enter to finish a line. Hover to preview and Option/Alt-click to change the value, then press Enter to finish editing. The visible label hides the value on screen only. Shared notebook URLs contain every page and value.
+Use one entry per line, with no spaces around the first equals sign. For example, `AI news=https://google.com/search?q=ai+news` opens in the current tab and `Address=123 Main Street` copies text. Press Enter to finish a line. Hover to preview the destination or value and Option/Alt-click to change the value, then press Enter to finish editing. The visible label hides the value on screen only. Shared notebook URLs contain every page and value.
 
 ### Notebook shorthand
 

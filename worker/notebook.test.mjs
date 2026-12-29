@@ -437,3 +437,14 @@ test("search marker hides on inactive line and reappears on the active line",t=>
   assert.equal(opened[0][0],"https://www.amazon.com/s?k=wallet");
   assert.equal(source(),"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
 });
+
+test("search and internal page previews describe actual destination and query",t=>{
+  const {editor,window,opened}=notebook(t,"/Ideas\n@Maps\n  Houston\n@Amazon wallet\n@coffee shops\n@YouTube\n-Call Mom\n");
+  const preview=window.document.querySelector("#preview");
+  const hover=node=>node.dispatchEvent(new window.MouseEvent("pointermove",{bubbles:true}));
+  const links=editor.querySelectorAll(".page,.search");
+  for(const [i,wanted] of ["Open /Ideas","Open Google Maps","Search Google Maps for Houston","Search Amazon for wallet","Search Google for coffee shops","Open YouTube"].entries()){
+    hover(links[i]);assert.equal(preview.textContent,wanted);assert.equal(preview.hidden,false);
+  }
+  hover(editor.querySelector(".task"));assert.equal(preview.hidden,true);assert.equal(opened.length,0);
+});

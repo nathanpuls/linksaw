@@ -47,7 +47,7 @@ class Task extends WidgetType {
 // Replacement widgets affect the display only; source is shown on the active line.
 function format(doc, editing = -1, revising = false, activeLine = -1, focused = false) {
   const marks = [], replacements = [], actions = new Map();
-  function mark(style, start, end, dest, pair) {
+  function mark(style, start, end, dest, pair, tooltip) {
     if (start === end) {
       marks.push(Decoration.line({class:style}).range(start));
       return;
@@ -68,7 +68,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     }
     const attributes = {};
     if (dest) {
-      actions.set(start, {start,end,dest,style});
+      actions.set(start, {start,end,dest,style,tooltip});
       attributes["data-start"] = String(start);
     }
     const tagName = style === "strong" || style === "em" ? style : "span";
@@ -410,12 +410,13 @@ export function createEditor({go,change,flash}) {
     if(pointer&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>8)clearTimeout(holdTimer);
     if(isMobile())return;
     const action = actionAt(event.target);
-    if (!action?.pair) return hide();
+    const message=action?.tooltip??action?.pair?.value;
+    if (!message) return hide();
     if (hovered === action) return;
     hovered = action;
-    preview.textContent = action.pair.value;
+    preview.textContent = message;
     preview.hidden = false;
-    const r = event.target.getBoundingClientRect();
+    const r = (event.target.closest?.("[data-start]")??event.target).getBoundingClientRect();
     preview.style.left = Math.max(8,Math.min(r.left,innerWidth-preview.offsetWidth-8))+"px";
     const below=r.bottom+8, above=r.top-preview.offsetHeight-8;
     preview.style.top=(below+preview.offsetHeight<=innerHeight-8 ? below : Math.max(8,above))+"px";

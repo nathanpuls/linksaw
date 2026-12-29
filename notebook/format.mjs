@@ -1,4 +1,4 @@
-import {searchAddress, legacyGoogle} from "./searches.mjs";
+import {searchAddress, legacyGoogle, getShortcuts} from "./searches.mjs";
 
 const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w@./-])\/(?!\/)[a-z0-9][a-z0-9_-]{0,79}(?![\w/-])/gi;
 
@@ -70,6 +70,13 @@ export function searchGroup(text) {
   return parent && searchAddress(parent[1]) ? parent[1] : null;
 }
 
+function searchTooltip(name, query, destination) {
+  let label=getShortcuts().find(row=>row.name.toLowerCase()===name.toLowerCase())?.name??name;
+  const url=new URL(destination);
+  if(label.toLowerCase()==="maps" && /(^|\.)google\.com$/i.test(url.hostname) && url.pathname.startsWith("/maps/"))label="Google Maps";
+  return query.trim() ? "Search "+label+" for "+query.trim() : "Open "+label;
+}
+
 export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=null}={}) {
   const {offset:prefix,heading,task}=prefixOf(text);
   if(heading) {
@@ -86,11 +93,14 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   const command=/^(\s*)@([a-z][\w-]*)(?:\s+(.*))?$/i.exec(body);
   const quick=/^(\s*)@(.*)$/.exec(body);
   const inherited=(body.trim() && !/^[@/#]/.test(body.trimStart()) && !webAddress(body.trim())) ? inheritedSearch : null;
-  const destination=(command && searchAddress(command[2],command[3]??"")) || (quick ? legacyGoogle(quick[2]) : inherited ? searchAddress(inherited,body) : null);
+  const explicit=command && searchAddress(command[2],command[3]??"");
+  const destination=explicit || (quick ? legacyGoogle(quick[2]) : inherited ? searchAddress(inherited,body) : null);
   if(destination) {
     const indentation=(command||quick)?.[1].length??0;
     const start=from+prefix+indentation;
-    mark("link search",start,from+text.length,destination);
+    const name=explicit?command[2]:quick?"Google":inherited;
+    const query=explicit?command[3]??"":quick?quick[2]:body;
+    mark("link search",start,from+text.length,destination,null,searchTooltip(name,query,destination));
     if(command||quick){
       const marker=/^@[ \t]*/.exec(body.slice(indentation))[0];
       mark("syntax",start,start+marker.length);
@@ -107,7 +117,7 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
       if(!page && label.length>55) {
         mark("compact",offset+m.index,offset+m.index+label.length,dest,{label:compactLabel(dest),value:label,href:dest});
       } else {
-        mark(page?"link page":"link",offset+m.index,offset+m.index+label.length,dest);
+        mark(page?"link page":"link",offset+m.index,offset+m.index+label.length,dest,null,page?"Open "+label:null);
         if(page)mark("syntax",offset+m.index,offset+m.index+1);
       }
     }
