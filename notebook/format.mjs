@@ -97,7 +97,7 @@ function searchTooltip(name, destination, explicit, defaultGoogle) {
   // A custom alias may have an entirely different destination. Show the
   // actual URL; for standard named searches, the visible name is sufficient.
   if(!builtIn)return destination;
-  if(explicit||builtIn==="Google")return null;
+  if(explicit||builtIn==="Google"||builtIn==="Maps")return null;
   return (builtIn==="Maps"?"Google Maps":builtIn)+" Search";
 }
 

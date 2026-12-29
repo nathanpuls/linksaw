@@ -317,6 +317,7 @@ export function createEditor({go,change,flash}) {
   });
   window.addEventListener("storage",event=>{if(event.key===SEARCH_KEY){reloadShortcuts();refreshShortcutFormatting();}});
   function linkPair(action) {
+    if(!action)return null;
     if(action.pair) return action.pair;
     if(action.dest && !action.dest.startsWith("#") && action.style!=="link search" && action.dest!=="toggle") {
       const value=view.state.sliceDoc(action.start,action.end);
@@ -325,32 +326,46 @@ export function createEditor({go,change,flash}) {
     return null;
   }
   function closeLinkEditor() { popup.hidden=true; popupAction=null; }
+  function createOrEditLink() {
+    const a=currentAction();
+    if(linkPair(a)){showLinkEditor(a);return true;}
+    const {from,to}=view.state.selection.main;
+    const selected=view.state.sliceDoc(from,to);
+    if(selected.includes("\n")){flash("Select text on one line to add a link.");return true;}
+    const label=webAddress(selected.trim())?"":selected.trim();
+    showLinkEditor({start:from,end:to,creating:true,pair:{label,value:webAddress(selected.trim())?selected.trim():"",href:null}});
+    return true;
+  }
   function showLinkEditor(action) {
     const pair=linkPair(action);
     if(!pair)return;
     hide(); hideSuggestions();
-    popupAction={...action,pair,original:view.state.sliceDoc(action.start,action.end)};
+    popupAction={...action,pair,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
+    const isURL=action.creating||!!pair.href;
+    labelInput.required=!action.creating;
+    labelInput.placeholder=action.creating?"Auto-name from URL":"";
     labelInput.value=pair.label; urlInput.value=pair.value;
     urlInput.type="text";
-    urlInput.inputMode=pair.href?"url":"text";
+    urlInput.inputMode=isURL?"url":"text";
     urlInput.setCustomValidity("");
-    popup.querySelector("label[for=link-value]").textContent=pair.href?"URL":"Value";
+    popup.querySelector("label[for=link-value]").textContent=isURL?"URL":"Value";
+    popup.querySelector("button[type=submit]").textContent=action.creating?"Add link":"Save";
     popup.hidden=false;
     let rect;
     try { rect=view.coordsAtPos(action.start); } catch {}
     positionBox(popup,rect);
     // A tap can focus the fields on iOS even when Safari suppresses programmatic focus.
-    labelInput.focus();
+    if(action.creating)urlInput.focus();else {labelInput.focus();labelInput.select();}
   }
   popup.addEventListener("submit",event=>{
     event.preventDefault();
     if(!popupAction)return;
-    const {start,end,pair,original}=popupAction;
-    if(view.state.sliceDoc(start,end)!==original) {closeLinkEditor();return;}
-    const label=labelInput.value.trim().replace(/[\r\n]+/g," ");
+    const {start,end,pair,original,creating,doc}=popupAction;
+    if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original) {closeLinkEditor();flash("The note changed. Open the link form again.");return;}
     const value=urlInput.value.trim();
     const href=webAddress(value);
-    if(!label || !value || (pair.href&&!href)) {urlInput.setCustomValidity("Enter a valid web address.");urlInput.reportValidity();return;}
+    const label=labelInput.value.trim().replace(/[\r\n]+/g," ")||(creating&&href?compactLabel(href):"");
+    if(!label || !value || ((creating||pair.href)&&!href)) {urlInput.setCustomValidity("Enter a valid web address.");urlInput.reportValidity();return;}
     urlInput.setCustomValidity("");
     const line=view.state.doc.lineAt(start);
     const prefix=prefixOf(line.text);
@@ -362,7 +377,7 @@ export function createEditor({go,change,flash}) {
     view.focus();
   });
   urlInput.addEventListener("input",()=>urlInput.setCustomValidity(""));
-  popup.querySelector("[type=button]").addEventListener("click",closeLinkEditor);
+  popup.querySelector("[type=button]").addEventListener("click",()=>{closeLinkEditor();view.focus();});
   popup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeLinkEditor();view.focus();}});
   document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!popup.contains(e.target))closeLinkEditor();});
   function smartPaste(event,v) {
@@ -414,7 +429,8 @@ export function createEditor({go,change,flash}) {
       return true;
     }},
     {key:"Mod-Enter",run:()=>{const a=currentAction(); if(!a)return false;activate(a);return true;}},
-    {key:"Alt-Enter",run:()=>{const a=currentAction(); if(!a || !linkPair(a))return false;if(a.pair&&!a.inline)reveal(a);else showLinkEditor(a);return true;}},
+    {key:"Mod-k",run:createOrEditLink},
+    {key:"Alt-Enter",run:()=>{const a=currentAction();if(!linkPair(a))return false;showLinkEditor(a);return true;}},
   ];
   function stateFor(name,text,anchor=text.length) {
     return EditorState.create({doc:text,selection:{anchor},extensions:[
@@ -492,8 +508,7 @@ export function createEditor({go,change,flash}) {
       return;
     }
     if (event.altKey) {
-      if(down.action.pair&&!down.action.inline) reveal(down.action);
-      else if(linkPair(down.action)) showLinkEditor(down.action);
+      if(linkPair(down.action)) showLinkEditor(down.action);
       else { view.focus(); view.dispatch({selection:{anchor:down.action.start},effects:syntaxFocus.of(true)}); }
       return;
     }

@@ -87,7 +87,10 @@ test("named values preview, activate and reveal without losing source", t=>{
   assert.deepEqual(opened,[[url,"_self","noopener,noreferrer"]]);
   assert.deepEqual(copied,["123 Main Street"]);
   click(news,true);
-  assert(editor.textContent.includes(url));
+  const popup=window.document.querySelector("#link-editor");
+  assert.equal(popup.hidden,false);
+  assert.equal(popup.querySelector("[name=url]").value,url);
+  popup.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
   key("Enter");
   assert.equal(editor.querySelectorAll(".named").length,2);
   assert.equal(source(),text.replace("\n","\n\n"));
@@ -105,10 +108,11 @@ test("mobile Return writes a newline instead of activating a search or page", t=
 
 test("mobile tap still opens a link and Return after revealing its value keeps the URL", t=>{
   const text = "Map=https://example.com/";
-  const {editor,opened,key,click,source} = notebook(t,text,{mobile:true});
+  const {editor,opened,key,click,source,window} = notebook(t,text,{mobile:true});
   click(editor.querySelector(".named"));
   assert.deepEqual(opened,[["https://example.com/","_self","noopener,noreferrer"]]);
   click(editor.querySelector(".named"),true);
+  window.document.querySelector("#link-editor").dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
   key("Enter");
   assert.equal(source(),text+"\n");
   assert.equal(opened.length,1);
@@ -450,7 +454,7 @@ test("only unclear destinations show short previews",t=>{
   const preview=window.document.querySelector("#preview");
   const hover=node=>node.dispatchEvent(new window.MouseEvent("pointermove",{bubbles:true}));
   const links=editor.querySelectorAll(".link");
-  for(const [i,wanted] of [null,null,"Google Maps Search",null,null,null,null].entries()){
+  for(const [i,wanted] of [null,null,null,null,null,null,null].entries()){
     hover(links[i]);if(wanted){assert.equal(preview.textContent,wanted);assert.equal(preview.hidden,false);}else assert.equal(preview.hidden,true);
   }
   hover(editor.querySelector(".task"));assert.equal(preview.hidden,true);assert.equal(opened.length,0);
@@ -495,4 +499,26 @@ test("a copied HTML link uses its real title instead of the URL slug",t=>{
   Object.defineProperty(event,"clipboardData",{value:{getData:type=>type==="text/plain"?"A very helpful article":'<a href="'+url+'">A very helpful article</a>'}});
   editor.dispatchEvent(event);
   assert.equal(source(),"A very helpful article="+url);
+});
+
+test("Cmd/Ctrl+K creates a link and Option-click edits it in the same popup",t=>{
+  const {editor,window,key,source,click,opened}=notebook(t,"");
+  key("k",{ctrlKey:true});
+  const form=window.document.querySelector("#link-editor");
+  assert.equal(form.hidden,false);
+  assert.equal(form.querySelector("button[type=submit]").textContent,"Add link");
+  assert.equal(window.document.activeElement,form.querySelector("[name=url]"));
+  form.querySelector("[name=url]").value="https://en.wikipedia.org/wiki/Peter_Thiel";
+  form.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
+  assert.equal(source(),"Peter Thiel=https://en.wikipedia.org/wiki/Peter_Thiel");
+  assert.equal(form.hidden,true);
+  click(editor.querySelector(".named"),true);
+  assert.equal(form.hidden,false);
+  form.querySelector("[name=label]").value="Peter";
+  form.querySelector("[name=url]").value="https://example.com/article";
+  form.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
+  assert.equal(source(),"Peter=https://example.com/article");
+  assert.equal(opened.length,0);
+  click(editor.querySelector(".named"));
+  assert.equal(opened[0][0],"https://example.com/article");
 });
