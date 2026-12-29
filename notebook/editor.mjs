@@ -879,6 +879,8 @@ export function createEditor({go,change,flash}) {
     const block=view.lineBlockAtHeight(y);
     if(y<block.top || y>block.bottom)return null;
     const line=view.state.doc.lineAt(block.from);
+    const focused=view.state.field(focusedSection);
+    if(focused&&(line.from<focused.from||line.from>=focused.to))return null;
     const action=leadingLink(line);
     const label=action&&parent.querySelector('[data-start="'+action.start+'"]');
     const leftEdge=label?Math.max(rect.left,label.getBoundingClientRect().left):rect.left;
@@ -889,13 +891,18 @@ export function createEditor({go,change,flash}) {
     const row=rowAt(event);
     return row&&event.clientX<row.leftEdge?row:null;
   }
-  function textRow(event){
+  function marginHoverRow(event){
     const row=rowAt(event);
-    const node=event.target.closest?.(".cm-line");
-    if(!row||!node||!view.state.doc.lineAt(row.start).text.trim())return null;
-    const range=document.createRange();range.selectNodeContents(node);
-    const onText=Array.from(range.getClientRects()).some(r=>event.clientX>=r.left-3&&event.clientX<=r.right+3&&event.clientY>=r.top-2&&event.clientY<=r.bottom+2);
-    return onText?row:null;
+    if(!row||!view.state.doc.lineAt(row.start).text.trim())return null;
+    // Open only from a generous, quiet gutter. Once open, allow travel
+    // across the same row into its toolbar without prematurely dismissing it.
+    if(lineTarget?.from===row.start&&!lineMenu.hidden)return row;
+    const left=view.contentDOM.getBoundingClientRect().left;
+    if(event.clientX<left&&event.clientX>=left-28){
+      hovered=row.action??null;
+      return row;
+    }
+    return null;
   }
   function scheduleHover(row){
     const from=row?.start??null;
@@ -914,7 +921,7 @@ export function createEditor({go,change,flash}) {
     if(isMobile()||lineMenu.classList.contains("has-editor"))return;
     if(lineMenu.contains(event.target)){clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;return;}
     if(event.buttons||!selectionMenu.hidden){hideLineActions();return;}
-    scheduleHover(textRow(event));
+    scheduleHover(marginHoverRow(event));
   });
   main.addEventListener("pointerleave",()=>{if(!isMobile()&&!lineMenu.classList.contains("has-editor"))scheduleHover(null);});
   window.addEventListener("scroll",event=>{if(lineMenu.classList.contains("has-editor")){if(!lineMenu.contains(event.target))positionLineMenu();return;}hideLineActions();hideSelectionActions();if(isMobile())queueMicrotask(refreshActionUI);},true);
