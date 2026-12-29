@@ -520,26 +520,36 @@ export function createEditor({go,change,flash}) {
     }
     activate(down.action);
   });
-  // The document's existing left margin is an invisible edit target. Clicking
-  // it selects the true source start, even if a leading slash or label is
-  // currently rendered as a link. Clicking the label itself still navigates.
+  // Beside a complete web link, the existing left margin is an edit target.
+  // On other lines it places the caret at the true source start.
   const main=parent.closest("main");
   let marginPointer=null;
+  function leadingLink(line){
+    const start=line.from+prefixOf(line.text).offset;
+    const action=view.state.field(layout).actions.get(start);
+    return action&&action.end===line.to&&linkPair(action)?action:null;
+  }
   function marginStart(event){
     if(!view || parent.inert || event.button!==0 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey)return null;
+    if(popup.contains(event.target)||suggestions.contains(event.target)||shortcutDialog.contains(event.target))return null;
     const rect=view.contentDOM.getBoundingClientRect();
-    if(event.clientX>=rect.left || event.clientY<rect.top || event.clientY>rect.bottom)return null;
+    if(event.clientY<rect.top || event.clientY>rect.bottom)return null;
     const y=event.clientY-view.documentTop;
     const block=view.lineBlockAtHeight(y);
     if(y<block.top || y>block.bottom)return null;
-    return view.state.doc.lineAt(block.from).from;
+    const line=view.state.doc.lineAt(block.from);
+    const action=leadingLink(line);
+    const label=action&&parent.querySelector('[data-start="'+action.start+'"]');
+    const leftEdge=label?Math.max(rect.left,label.getBoundingClientRect().left):rect.left;
+    if(event.clientX>=leftEdge)return null;
+    return {start:line.from,action};
   }
   main.addEventListener("pointerdown",event=>{
-    const start=marginStart(event);
-    if(start===null)return;
+    const target=marginStart(event);
+    if(!target)return;
     event.preventDefault();
-    marginPointer={id:event.pointerId,x:event.clientX,y:event.clientY,start};
-  });
+    marginPointer={id:event.pointerId,x:event.clientX,y:event.clientY,...target};
+  },true);
   main.addEventListener("pointercancel",()=>{marginPointer=null;});
   main.addEventListener("pointerup",event=>{
     const down=marginPointer;
@@ -547,6 +557,8 @@ export function createEditor({go,change,flash}) {
     if(!down || down.id!==event.pointerId || Math.hypot(event.clientX-down.x,event.clientY-down.y)>8)return;
     event.preventDefault();
     hide();hideSuggestions();closeLinkEditor();
+    const action=down.action&&leadingLink(view.state.doc.lineAt(down.start));
+    if(action){showLinkEditor(action);return;}
     view.dispatch({selection:{anchor:down.start},effects:syntaxFocus.of(true),scrollIntoView:true});
     view.focus();
     view.dispatch({selection:{anchor:down.start},scrollIntoView:true});
