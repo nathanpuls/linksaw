@@ -141,7 +141,6 @@ export function createEditor({go,change,flash}) {
   const lineMenu=document.getElementById("line-actions");
   const lineFields=document.getElementById("line-edit-fields");
   const lineEditSelect=document.getElementById("line-edit-select");
-  const lineEditDivider=document.getElementById("line-edit-divider");
   let lineEditable=[];
   const selectionMenu=document.getElementById("selection-actions");
   let lineTarget=null;
@@ -220,11 +219,9 @@ export function createEditor({go,change,flash}) {
   function hideLineActions() {
     if(lineFields.contains(popup))closeLinkEditor();
     if(lineFields.contains(searchPopup))closeSearchEditor();
-    lineFields.hidden=true;lineEditDivider.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
+    lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
     lineMenu.hidden=true;lineToggle.hidden=true;lineToggle.setAttribute("aria-expanded","false");lineTarget=null;
     lineMenu.classList.remove("has-editor");
-    const clear=lineMenu.querySelector('[data-line="clear-page"]');
-    clear.textContent="Clear page";delete clear.dataset.clearConfirm;
   }
   function hideSelectionActions(){selectionMenu.hidden=true;}
   function editingOverlay(){return !popup.hidden || !searchPopup.hidden || !suggestions.hidden || shortcutDialog.open;}
@@ -311,7 +308,7 @@ export function createEditor({go,change,flash}) {
   function showInlineAction(action){
     if(!action)return;
     if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
-    lineFields.hidden=false;lineEditDivider.hidden=false;lineMenu.classList.add("has-editor");
+    lineFields.hidden=false;lineMenu.classList.add("has-editor");
     positionLineMenu();
   }
   lineEditSelect.addEventListener("change",()=>showInlineAction(lineEditable[Number(lineEditSelect.value)]));
@@ -321,8 +318,7 @@ export function createEditor({go,change,flash}) {
     const count=paragraph.last-paragraph.first+1;
     lineMenu.querySelector('[data-line="plain"]').hidden=!prefixOf(line.text).heading;
     for(const el of lineMenu.querySelectorAll("[data-paragraph]"))el.hidden=count<2;
-    lineMenu.querySelector('[data-line="copy-paragraph"]').textContent="Copy paragraph ("+count+" lines)";
-    lineMenu.querySelector('[data-line="delete-paragraph"]').textContent="Delete paragraph ("+count+" lines)";
+    lineMenu.querySelector("#line-paragraph-count").textContent=count+" lines";
     lineMenu.hidden=false;lineToggle.setAttribute("aria-expanded","true");
     hide();hideSelectionActions();
     lineEditable=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&canEditAction(a));
@@ -347,9 +343,6 @@ export function createEditor({go,change,flash}) {
     if(!kind)return;
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const doc=view.state.doc,line=doc.lineAt(lineTarget.from);
-    if(kind==="clear-page" && e.target.closest("button").dataset.clearConfirm!=="true"){
-      const button=e.target.closest("button");button.dataset.clearConfirm="true";button.textContent="Clear entire page?";return;
-    }
     hideLineActions();
     if(["heading","subheading","plain"].includes(kind)){
       applyHeading([line],kind==="heading"?1:kind==="subheading"?2:0);return;

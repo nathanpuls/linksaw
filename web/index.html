@@ -59,19 +59,30 @@
   #status:empty { display:none; }
   #suggestions,#link-editor,#search-editor,#line-actions,#selection-actions { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
   #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden],#line-actions-toggle[hidden] { display:none; }
-  #line-actions-toggle { position:fixed; z-index:4; width:30px; height:30px; display:grid; place-items:center; background:var(--paper); color:var(--ink); border:0; border-radius:7px; padding:0; cursor:pointer; }
-  #line-actions-toggle:hover,#line-actions-toggle[aria-expanded=true] { background:var(--selection); }
-  #line-actions { width:min(218px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:5px; }
-  #line-actions.has-editor { width:min(300px,calc(100vw - 16px)); }
-  #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:6px 8px 8px; background:transparent; }
-  #line-actions #link-editor button,#line-actions #search-editor button { width:auto; text-align:center; }
-  #line-actions #line-edit-select { width:calc(100% - 16px); margin:6px 8px; font:14px system-ui; color:var(--ink); background:var(--paper); border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; }
-  #line-actions [data-clear-confirm] { color:var(--ink); background:var(--selection); }
-  #line-actions button { display:block; width:100%; text-align:left; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+  #line-actions-toggle { position:fixed; z-index:4; width:30px; height:30px; display:grid; place-items:center; background:transparent; color:var(--ink); border:0; padding:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #line-actions-toggle svg { opacity:.65; }
+  #line-actions-toggle:hover svg,#line-actions-toggle[aria-expanded=true] svg { opacity:1; }
+  #line-actions-toggle:focus-visible { outline:1px solid var(--ink); outline-offset:0; border-radius:50%; }
+  #line-actions { width:min(254px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:10px; display:grid; gap:10px; }
+  #line-actions.has-editor { width:min(520px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr) minmax(220px,238px); align-items:start; }
+  #line-actions #line-edit-fields { min-width:0; border-right:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding-right:10px; }
+  #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; gap:4px; }
+  #line-actions #link-editor button,#line-actions #search-editor button { width:auto; text-align:center; padding:6px 10px; }
+  #line-actions #line-edit-select { width:100%; margin:0 0 7px; font:14px system-ui; color:var(--ink); background:var(--paper); border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; }
+  #line-action-buttons { display:grid; gap:5px; min-width:0; }
+  .line-format-actions { display:grid; grid-template-columns:1fr 1fr; gap:3px; padding-bottom:5px; border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent); }
+  .line-format-actions [data-line=plain] { grid-column:1/-1; }
+  .line-scope { display:grid; grid-template-columns:minmax(0,1fr) 48px 57px; gap:3px; align-items:center; min-height:35px; }
+  .line-scope-label { font-size:13px; font-weight:550; padding-left:5px; line-height:1.2; }
+  .line-scope-label small { display:block; font-size:10px; font-weight:400; opacity:.65; }
+  #line-actions button { text-align:center; padding:8px 4px; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; cursor:pointer; white-space:nowrap; }
   #line-actions button:hover,#line-actions button:focus-visible { background:var(--selection); }
-  #line-actions hr { border:0; border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent); margin:4px 5px; }
-  #line-actions button[hidden],#line-actions [hidden] { display:none; }
-  #line-actions [data-line=delete-line],#line-actions [data-line=delete-paragraph] { color:inherit; }
+  #line-actions [hidden] { display:none; }
+  @media(max-width:590px) {
+    #line-actions.has-editor { width:min(340px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr); }
+    #line-actions #line-edit-fields { border-right:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding:0 0 10px; }
+    .line-scope { grid-template-columns:minmax(0,1fr) 64px 64px; }
+  }
   #selection-actions { display:flex; flex-wrap:wrap; gap:2px; padding:4px; }
   #selection-actions button { border:0; background:transparent; color:inherit; border-radius:6px; font:inherit; padding:7px 9px; cursor:pointer; white-space:nowrap; }
   #selection-actions button:hover,#selection-actions button:focus-visible { background:var(--selection); }
@@ -130,19 +141,28 @@
   <button id="line-actions-toggle" type="button" aria-label="Line actions" aria-controls="line-actions" aria-expanded="false" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg></button>
   <div id="line-actions" role="group" aria-label="Line, paragraph and page actions" hidden>
     <div id="line-edit-fields" hidden><select id="line-edit-select" aria-label="Link to edit" hidden></select></div>
-    <hr id="line-edit-divider" hidden>
-    <button type="button" data-line="heading">Heading</button>
-    <button type="button" data-line="subheading">Subheading</button>
-    <button type="button" data-line="plain" hidden>Remove heading</button>
-    <hr>
-    <button type="button" data-line="copy-line">Copy line</button>
-    <button type="button" data-line="delete-line">Delete line</button>
-    <hr data-paragraph>
-    <button type="button" data-line="copy-paragraph" data-paragraph>Copy paragraph</button>
-    <button type="button" data-line="delete-paragraph" data-paragraph>Delete paragraph</button>
-    <hr>
-    <button type="button" data-line="copy-page">Copy page</button>
-    <button type="button" data-line="clear-page">Clear page</button>
+    <div id="line-action-buttons">
+      <div class="line-format-actions">
+        <button type="button" data-line="heading" aria-label="Make heading">Heading</button>
+        <button type="button" data-line="subheading" aria-label="Make subheading">Subheading</button>
+        <button type="button" data-line="plain" hidden>Remove heading</button>
+      </div>
+      <div class="line-scope">
+        <span class="line-scope-label">Line</span>
+        <button type="button" data-line="copy-line" aria-label="Copy line">Copy</button>
+        <button type="button" data-line="delete-line" aria-label="Delete line">Delete</button>
+      </div>
+      <div class="line-scope" data-paragraph>
+        <span class="line-scope-label">Paragraph <small id="line-paragraph-count"></small></span>
+        <button type="button" data-line="copy-paragraph" aria-label="Copy paragraph">Copy</button>
+        <button type="button" data-line="delete-paragraph" aria-label="Delete paragraph">Delete</button>
+      </div>
+      <div class="line-scope">
+        <span class="line-scope-label">Page</span>
+        <button type="button" data-line="copy-page" aria-label="Copy page">Copy</button>
+        <button type="button" data-line="clear-page" aria-label="Clear page">Clear</button>
+      </div>
+    </div>
   </div>
   <div id="selection-actions" role="group" aria-label="Format selection" hidden>
     <button type="button" data-format="bold" style="font-weight:700">Bold</button>
