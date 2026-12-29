@@ -58,12 +58,8 @@
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
   #status:empty { display:none; }
   #suggestions,#link-editor,#search-editor,#line-actions,#selection-actions { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
-  #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden],#line-actions-toggle[hidden] { display:none; }
-  #line-actions-toggle { position:fixed; z-index:4; width:30px; height:30px; display:grid; place-items:center; background:transparent; color:var(--ink); border:0; padding:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-  #line-actions-toggle svg { opacity:.65; }
-  #line-actions-toggle:hover svg,#line-actions-toggle[aria-expanded=true] svg { opacity:1; }
-  #line-actions-toggle:focus-visible { outline:1px solid var(--ink); outline-offset:0; border-radius:50%; }
-  #line-actions { width:min(254px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:10px; display:grid; gap:10px; }
+  #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden] { display:none; }
+  #line-actions { width:min(254px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:5px; display:grid; gap:8px; }
   #line-actions.has-editor { width:min(520px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr) minmax(220px,238px); align-items:start; }
   #line-actions #line-edit-fields { min-width:0; border-right:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding-right:10px; }
   #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; gap:4px; }
@@ -93,8 +89,7 @@
   #selection-actions button { border:0; background:transparent; color:inherit; border-radius:6px; font:inherit; padding:7px 9px; cursor:pointer; white-space:nowrap; }
   #selection-actions button:hover,#selection-actions button:focus-visible { background:var(--selection); }
   @media(pointer:coarse) {
-    main { padding-left:max(37px,5vw); }
-    #line-actions-toggle { width:32px;height:32px; }
+    main { padding-left:max(16px,5vw); }
     #selection-actions button { padding:8px; }
   }
   #suggestions button { display:block; width:100%; text-align:left; padding:9px 16px; border:0; border-radius:8px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
@@ -144,7 +139,7 @@
 <main>
   <div id="editor"></div>
   <div id="preview" hidden></div>
-  <button id="line-actions-toggle" type="button" aria-label="Line actions" aria-controls="line-actions" aria-expanded="false" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg></button>
+
   <div id="line-actions" role="group" aria-label="Format line" hidden>
     <div id="line-edit-fields" hidden><select id="line-edit-select" aria-label="Link to edit" hidden></select>
     </div>
