@@ -15,7 +15,7 @@
   * { box-sizing:border-box; }
   html { min-height:100%; background:var(--paper); }
   body { margin:0; min-height:100vh; color:var(--ink); }
-  main { position:relative; width:min(100%, 780px); margin:0 auto; padding:clamp(24px, 8vh, 88px) clamp(22px, 5vw, 50px) 32px; }
+  main { position:relative; width:min(100%, 780px); margin:0 auto; padding:clamp(24px, 8vh, 88px) clamp(22px, 5vw, 50px) 32px max(36px,clamp(22px,5vw,50px)); }
   #page-sidebar[hidden] { display:none; }
   #page-sidebar { font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; }
   #page-menu-toggle { display:none; border:0; background:transparent; color:var(--ink); padding:0; cursor:pointer; width:44px; height:44px; border-radius:8px; align-items:center; justify-content:center; }
@@ -54,10 +54,6 @@
   #editor .done .item { text-decoration:line-through; }
   #editor .done .named { text-decoration:underline line-through; }
   #editor ::selection { background:var(--selection); }
-  #link-edit-hint { position:fixed; z-index:3; width:24px; height:24px; color:var(--ink); opacity:.65; display:grid; place-items:center; pointer-events:none; }
-  #link-edit-hint[hidden] { display:none; }
-  main.link-edit-margin, main.link-edit-margin #editor .cm-content, main.link-edit-margin #editor .cm-line { cursor:pointer; }
-  main.link-edit-margin #link-edit-hint { opacity:1; }
   #preview { position:fixed; z-index:2; pointer-events:none; max-width:min(440px,calc(100vw - 24px)); max-height:35vh; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--ink); color:var(--paper); font:13px/1.5 system-ui; padding:7px 11px; border-radius:7px; }
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
   #status:empty { display:none; }
@@ -65,7 +61,12 @@
   #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden],#line-actions-toggle[hidden] { display:none; }
   #line-actions-toggle { position:fixed; z-index:4; width:30px; height:30px; display:grid; place-items:center; background:var(--paper); color:var(--ink); border:0; border-radius:7px; padding:0; cursor:pointer; }
   #line-actions-toggle:hover,#line-actions-toggle[aria-expanded=true] { background:var(--selection); }
-  #line-actions { width:min(200px,calc(100vw - 16px)); padding:5px; }
+  #line-actions { width:min(218px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:5px; }
+  #line-actions.has-editor { width:min(300px,calc(100vw - 16px)); }
+  #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:6px 8px 8px; background:transparent; }
+  #line-actions #link-editor button,#line-actions #search-editor button { width:auto; text-align:center; }
+  #line-actions #line-edit-select { width:calc(100% - 16px); margin:6px 8px; font:14px system-ui; color:var(--ink); background:var(--paper); border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; }
+  #line-actions [data-clear-confirm] { color:var(--ink); background:var(--selection); }
   #line-actions button { display:block; width:100%; text-align:left; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
   #line-actions button:hover,#line-actions button:focus-visible { background:var(--selection); }
   #line-actions hr { border:0; border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent); margin:4px 5px; }
@@ -75,7 +76,7 @@
   #selection-actions button { border:0; background:transparent; color:inherit; border-radius:6px; font:inherit; padding:7px 9px; cursor:pointer; white-space:nowrap; }
   #selection-actions button:hover,#selection-actions button:focus-visible { background:var(--selection); }
   @media(pointer:coarse) {
-    main { padding-right:max(37px,5vw); }
+    main { padding-left:max(37px,5vw); }
     #line-actions-toggle { width:32px;height:32px; }
     #selection-actions button { padding:8px; }
   }
@@ -126,9 +127,10 @@
 <main>
   <div id="editor"></div>
   <div id="preview" hidden></div>
-  <div id="link-edit-hint" aria-hidden="true" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5M4 20l4.5-1 12-12a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0l-12 12L4 20Z"/></svg></div>
-  <button id="line-actions-toggle" type="button" aria-label="Line actions" aria-controls="line-actions" aria-expanded="false" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
-  <div id="line-actions" role="group" aria-label="Line actions" hidden>
+  <button id="line-actions-toggle" type="button" aria-label="Line actions" aria-controls="line-actions" aria-expanded="false" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg></button>
+  <div id="line-actions" role="group" aria-label="Line, paragraph and page actions" hidden>
+    <div id="line-edit-fields" hidden><select id="line-edit-select" aria-label="Link to edit" hidden></select></div>
+    <hr id="line-edit-divider" hidden>
     <button type="button" data-line="heading">Heading</button>
     <button type="button" data-line="subheading">Subheading</button>
     <button type="button" data-line="plain" hidden>Remove heading</button>
@@ -138,6 +140,9 @@
     <hr data-paragraph>
     <button type="button" data-line="copy-paragraph" data-paragraph>Copy paragraph</button>
     <button type="button" data-line="delete-paragraph" data-paragraph>Delete paragraph</button>
+    <hr>
+    <button type="button" data-line="copy-page">Copy page</button>
+    <button type="button" data-line="clear-page">Clear page</button>
   </div>
   <div id="selection-actions" role="group" aria-label="Format selection" hidden>
     <button type="button" data-format="bold" style="font-weight:700">Bold</button>

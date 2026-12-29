@@ -1,6 +1,6 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
-import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
+import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory} from "@codemirror/commands";
 import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink} from "./format.mjs";
 import {paragraphAt, removeLineRange, headingChange} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
@@ -139,6 +139,10 @@ export function createEditor({go,change,flash}) {
   const popup=document.querySelector("#link-editor");
   const lineToggle=document.getElementById("line-actions-toggle");
   const lineMenu=document.getElementById("line-actions");
+  const lineFields=document.getElementById("line-edit-fields");
+  const lineEditSelect=document.getElementById("line-edit-select");
+  const lineEditDivider=document.getElementById("line-edit-divider");
+  let lineEditable=[];
   const selectionMenu=document.getElementById("selection-actions");
   let lineTarget=null;
   const searchPopup=document.querySelector("#search-editor");
@@ -214,23 +218,29 @@ export function createEditor({go,change,flash}) {
   }
   function isMobile() { return matchMedia("(pointer:coarse)").matches; }
   function hideLineActions() {
+    if(lineFields.contains(popup))closeLinkEditor();
+    if(lineFields.contains(searchPopup))closeSearchEditor();
+    lineFields.hidden=true;lineEditDivider.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
     lineMenu.hidden=true;lineToggle.hidden=true;lineToggle.setAttribute("aria-expanded","false");lineTarget=null;
+    lineMenu.classList.remove("has-editor");
+    const clear=lineMenu.querySelector('[data-line="clear-page"]');
+    clear.textContent="Clear page";delete clear.dataset.clearConfirm;
   }
   function hideSelectionActions(){selectionMenu.hidden=true;}
   function editingOverlay(){return !popup.hidden || !searchPopup.hidden || !suggestions.hidden || shortcutDialog.open;}
   function showLineAction(line,top) {
-    if(editingOverlay() || !selectionMenu.hidden || parent.inert || !line.text.trim())return hideLineActions();
+    if(editingOverlay() || !selectionMenu.hidden || parent.inert)return hideLineActions();
     if(!lineMenu.hidden)return;
     const rect=view.contentDOM.getBoundingClientRect();
     const size=isMobile()?32:30;
     if(!rect.width || top<0 || top>innerHeight-size)return hideLineActions();
     lineTarget={from:line.from,doc:view.state.doc};
-    lineToggle.style.left=Math.max(0,Math.min(innerWidth-size-2,rect.right+3))+"px";
+    lineToggle.style.left=Math.max(0,Math.min(innerWidth-size-2,rect.left-size-3))+"px";
     lineToggle.style.top=Math.max(0,top)+"px";
     lineToggle.hidden=false;
   }
   function refreshActionUI() {
-    if(!view||parent.inert)return;
+    if(!view||parent.inert||!lineMenu.hidden)return;
     const {from,to,empty,head}=view.state.selection.main;
     if(editingOverlay() || !view.hasFocus){hideSelectionActions();if(isMobile())hideLineActions();return;}
     if(!empty) {
@@ -292,6 +302,19 @@ export function createEditor({go,change,flash}) {
       view.focus();
     }
   }
+  function positionLineMenu(){
+    const rect=lineToggle.getBoundingClientRect();
+    const height=window.visualViewport?.height||innerHeight;
+    lineMenu.style.maxHeight=Math.max(100,height-16)+"px";
+    positionBox(lineMenu,{left:rect.right-4,top:rect.top,bottom:rect.bottom});
+  }
+  function showInlineAction(action){
+    if(!action)return;
+    if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
+    lineFields.hidden=false;lineEditDivider.hidden=false;lineMenu.classList.add("has-editor");
+    positionLineMenu();
+  }
+  lineEditSelect.addEventListener("change",()=>showInlineAction(lineEditable[Number(lineEditSelect.value)]));
   function openLineMenu(){
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const line=view.state.doc.lineAt(lineTarget.from),paragraph=paragraphAt(view.state.doc,line.from);
@@ -301,30 +324,45 @@ export function createEditor({go,change,flash}) {
     lineMenu.querySelector('[data-line="copy-paragraph"]').textContent="Copy paragraph ("+count+" lines)";
     lineMenu.querySelector('[data-line="delete-paragraph"]').textContent="Delete paragraph ("+count+" lines)";
     lineMenu.hidden=false;lineToggle.setAttribute("aria-expanded","true");
-    hide();hideEditHint();
-    const rect=lineToggle.getBoundingClientRect();
-    positionBox(lineMenu,{left:rect.right-200,top:rect.top,bottom:rect.bottom});
+    hide();hideSelectionActions();
+    lineEditable=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&canEditAction(a));
+    lineEditSelect.replaceChildren(...lineEditable.map((action,index)=>{
+      const option=document.createElement("option");
+      option.value=String(index);option.textContent=action.search?action.search.name+" "+action.search.query:linkPair(action)?.label??"Link";
+      return option;
+    }));
+    lineEditSelect.hidden=lineEditable.length<2;
+    if(lineEditable.length){lineEditSelect.value="0";showInlineAction(lineEditable[0]);}
+    else positionLineMenu();
   }
   lineToggle.addEventListener("pointerdown",e=>e.preventDefault());
   lineToggle.addEventListener("click",()=>{
-    if(!lineMenu.hidden){lineMenu.hidden=true;lineToggle.setAttribute("aria-expanded","false");}
+    if(!lineMenu.hidden)hideLineActions();
     else openLineMenu();
   });
-  for(const menu of [lineMenu,selectionMenu])menu.addEventListener("pointerdown",e=>e.preventDefault());
+  for(const menu of [lineMenu,selectionMenu])menu.addEventListener("pointerdown",e=>{if(!e.target.closest("input,select,textarea,label"))e.preventDefault();});
+  lineMenu.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();hideLineActions();view.focus();}});
   lineMenu.addEventListener("click",e=>{
     const kind=e.target.closest("button")?.dataset.line;
-    if(!kind||!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
+    if(!kind)return;
+    if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const doc=view.state.doc,line=doc.lineAt(lineTarget.from);
+    if(kind==="clear-page" && e.target.closest("button").dataset.clearConfirm!=="true"){
+      const button=e.target.closest("button");button.dataset.clearConfirm="true";button.textContent="Clear entire page?";return;
+    }
     hideLineActions();
     if(["heading","subheading","plain"].includes(kind)){
       applyHeading([line],kind==="heading"?1:kind==="subheading"?2:0);return;
     }
-    const range=kind.endsWith("paragraph")?paragraphAt(doc,line.from):line;
+    if(kind==="clear-page"){
+      view.dispatch({changes:{from:0,to:doc.length},selection:{anchor:0},annotations:isolateHistory.of("full"),userEvent:"delete.page"});view.focus();return;
+    }
+    const range=kind==="copy-page"?{from:0,to:doc.length}:kind.endsWith("paragraph")?paragraphAt(doc,line.from):line;
     if(kind.startsWith("copy")){
-      navigator.clipboard?.writeText(doc.sliceString(range.from,range.to)).then(()=>flash("Copied"),()=>flash("Copy unavailable."));
+      if(navigator.clipboard)navigator.clipboard.writeText(doc.sliceString(range.from,range.to)).then(()=>flash("Copied"),()=>flash("Copy unavailable."));else flash("Copy unavailable.");
     }else{
       const removal=removeLineRange(doc,range.from,range.to);
-      view.dispatch({changes:removal,selection:{anchor:Math.min(removal.from,doc.length-(removal.to-removal.from))},userEvent:"delete.line"});
+      view.dispatch({changes:removal,selection:{anchor:Math.min(removal.from,doc.length-(removal.to-removal.from))},annotations:isolateHistory.of("full"),userEvent:"delete.line"});
       view.focus();
     }
   });
@@ -460,14 +498,23 @@ export function createEditor({go,change,flash}) {
     }
     return null;
   }
-  function closeLinkEditor() { popup.hidden=true; popupAction=null; }
-  function closeSearchEditor(){searchPopup.hidden=true;searchAction=null;}
+  function restoreStandalone(form){
+    if(lineFields.contains(form))parent.closest("main").append(form);
+  }
+  function closeLinkEditor() { popup.hidden=true; popupAction=null;restoreStandalone(popup); }
+  function closeSearchEditor(){searchPopup.hidden=true;searchAction=null;restoreStandalone(searchPopup);}
+  function closeEditingForm(form){
+    const embedded=lineFields.contains(form);
+    if(form===popup)closeLinkEditor();else closeSearchEditor();
+    if(embedded)hideLineActions();
+  }
   function canEditAction(action){return !!(action?.search||linkPair(action));}
   function showActionEditor(action){if(action?.search)showSearchEditor(action);else showLinkEditor(action);}
   function googleDefault(row){return row.name.toLowerCase()==="google"&&row.template===SEARCHES.Google;}
-  function showSearchEditor(action){
+  function showSearchEditor(action,embedded=false){
     if(!action?.search)return;
-    hide();hideSuggestions();hideEditHint();closeLinkEditor();
+    hide();hideSuggestions();if(!embedded)hideLineActions();closeLinkEditor();
+    if(embedded)lineFields.append(searchPopup);else restoreStandalone(searchPopup);
     const rows=getShortcuts(),google=rows.find(googleDefault);
     const options=[{value:DEFAULT_GOOGLE,label:rows.some(row=>row.name.toLowerCase()==="google"&&!googleDefault(row))?"Google (default)":"Google"},...rows.filter(row=>!googleDefault(row)).map(row=>({value:row.name,label:row.name}))];
     destinationInput.replaceChildren(...options.map(({value,label})=>{const el=document.createElement("option");el.value=value;el.textContent=label;return el;}));
@@ -481,19 +528,18 @@ export function createEditor({go,change,flash}) {
     searchAction={...action,selected,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
     searchPopup.hidden=false;
     let rect;try{rect=view.coordsAtPos(action.start);}catch{}
-    positionBox(searchPopup,rect);
-    queryInput.focus();queryInput.select();
+    if(!embedded){positionBox(searchPopup,rect);queryInput.focus();queryInput.select();}
   }
   searchPopup.addEventListener("submit",event=>{
     event.preventDefault();
     if(!searchAction)return;
     const {start,end,search,selected,original,doc}=searchAction;
-    if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original){closeSearchEditor();flash("The note changed. Open the search form again.");return;}
+    if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original){closeEditingForm(searchPopup);flash("The note changed. Open the search form again.");return;}
     const query=queryInput.value.trim(),value=destinationInput.value,rows=getShortcuts();
     let insert;
-    if(value===selected&&query===search.query){closeSearchEditor();view.focus();return;}
+    if(value===selected&&query===search.query){closeEditingForm(searchPopup);view.focus();return;}
     const alias=value===DEFAULT_GOOGLE?rows.find(googleDefault)?.name:rows.find(row=>row.name===value)?.name;
-    if(value!==DEFAULT_GOOGLE&&!alias){closeSearchEditor();flash("That shortcut changed. Open the search form again.");return;}
+    if(value!==DEFAULT_GOOGLE&&!alias){closeEditingForm(searchPopup);flash("That shortcut changed. Open the search form again.");return;}
     const sameInherited=search.mode==="inherited"&&value===selected&&query&&!/^[@/#]/.test(query)&&!webAddress(query)&&!linePair(query);
     if(sameInherited)insert=query;
     else if(value===DEFAULT_GOOGLE){
@@ -506,14 +552,14 @@ export function createEditor({go,change,flash}) {
         insert="@"+(rows.some(row=>row.name.toLowerCase()===first?.toLowerCase())?" ":"")+query;
       }
     }else insert="@"+alias+(query?" "+query:"");
-    closeSearchEditor();
+    closeEditingForm(searchPopup);
     view.dispatch({changes:{from:start,to:end,insert},selection:{anchor:start+insert.length},effects:edit.of(-1),userEvent:"input.complete"});
     view.focus();
   });
   queryInput.addEventListener("input",()=>queryInput.setCustomValidity(""));
   destinationInput.addEventListener("change",()=>queryInput.setCustomValidity(""));
-  searchPopup.querySelector("[type=button]").addEventListener("click",()=>{closeSearchEditor();view.focus();});
-  searchPopup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeSearchEditor();view.focus();}});
+  searchPopup.querySelector("[type=button]").addEventListener("click",()=>{closeEditingForm(searchPopup);view.focus();});
+  searchPopup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeEditingForm(searchPopup);view.focus();}});
 
   function createOrEditLink() {
     const a=currentAction();
@@ -525,10 +571,11 @@ export function createEditor({go,change,flash}) {
     showLinkEditor({start:from,end:to,creating:true,pair:{label,value:webAddress(selected.trim())?selected.trim():"",href:null}});
     return true;
   }
-  function showLinkEditor(action) {
+  function showLinkEditor(action,embedded=false) {
     const pair=linkPair(action);
     if(!pair)return;
-    hide(); hideSuggestions();hideEditHint();hideLineActions();hideSelectionActions();closeSearchEditor();
+    hide(); hideSuggestions();if(!embedded)hideLineActions();hideSelectionActions();closeSearchEditor();
+    if(embedded)lineFields.append(popup);else restoreStandalone(popup);
     popupAction={...action,pair,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
     const isURL=action.creating||!!pair.href;
     labelInput.required=!action.creating;
@@ -542,15 +589,13 @@ export function createEditor({go,change,flash}) {
     popup.hidden=false;
     let rect;
     try { rect=view.coordsAtPos(action.start); } catch {}
-    positionBox(popup,rect);
-    // A tap can focus the fields on iOS even when Safari suppresses programmatic focus.
-    if(action.creating)urlInput.focus();else {labelInput.focus();labelInput.select();}
+    if(!embedded){positionBox(popup,rect);if(action.creating)urlInput.focus();else {labelInput.focus();labelInput.select();}}
   }
   popup.addEventListener("submit",event=>{
     event.preventDefault();
     if(!popupAction)return;
     const {start,end,pair,original,creating,doc}=popupAction;
-    if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original) {closeLinkEditor();flash("The note changed. Open the link form again.");return;}
+    if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original) {closeEditingForm(popup);flash("The note changed. Open the link form again.");return;}
     const value=urlInput.value.trim();
     const href=webAddress(value);
     const label=labelInput.value.trim().replace(/[\r\n]+/g," ")||(creating&&href?compactLabel(href):"");
@@ -561,14 +606,14 @@ export function createEditor({go,change,flash}) {
     const wholeLine=start===line.from+prefix.offset && end===line.to;
     const asNamed=label+"="+value;
     const insert=wholeLine&&linePair(asNamed)?.value===value?asNamed:href?"["+label.replace(/[\\\]]/g,"\\$&")+"]("+value+")":asNamed;
-    closeLinkEditor();
+    closeEditingForm(popup);
     view.dispatch({changes:{from:start,to:end,insert},selection:{anchor:start+insert.length},effects:edit.of(-1),userEvent:"input.complete"});
     view.focus();
   });
   urlInput.addEventListener("input",()=>urlInput.setCustomValidity(""));
-  popup.querySelector("[type=button]").addEventListener("click",()=>{closeLinkEditor();view.focus();});
-  popup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeLinkEditor();view.focus();}});
-  document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!popup.contains(e.target))closeLinkEditor();if(!searchPopup.hidden&&!searchPopup.contains(e.target))closeSearchEditor();});
+  popup.querySelector("[type=button]").addEventListener("click",()=>{closeEditingForm(popup);view.focus();});
+  popup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeEditingForm(popup);view.focus();}});
+  document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!lineFields.contains(popup)&&!popup.contains(e.target))closeLinkEditor();if(!searchPopup.hidden&&!lineFields.contains(searchPopup)&&!searchPopup.contains(e.target))closeSearchEditor();});
   const pendingTitles=new Set();
   function mapPendingTitles(update) {
     for(const pending of pendingTitles) {
@@ -724,6 +769,15 @@ export function createEditor({go,change,flash}) {
     if(held){held=false;event.preventDefault();return;}
     if (!down || event.shiftKey || Math.hypot(event.clientX-down.x,event.clientY-down.y)>6) return;
     if(!down.action){
+      if(isMobile()&&view.state.selection.main.empty){
+        const row=rowAt(event);
+        if(row && view.state.doc.lineAt(view.state.selection.main.head).from!==row.start){
+          const line=view.state.doc.lineAt(row.start);
+          let pos;try{pos=view.posAtCoords({x:event.clientX,y:event.clientY},false);}catch{}
+          const anchor=Math.max(line.from,Math.min(line.to,pos??line.to));
+          view.focus();view.dispatch({selection:{anchor},effects:syntaxFocus.of(true)});
+        }
+      }
       if(view.state.selection.main.empty){
         const a=currentAction();
         if(a && a.dest!=="toggle" && a.end===view.state.selection.main.head)view.dispatch({effects:edit.of(-1)});
@@ -747,8 +801,6 @@ export function createEditor({go,change,flash}) {
   // On other lines it places the caret at the true source start.
   const main=parent.closest("main");
   let marginPointer=null;
-  const linkEditHint=document.getElementById("link-edit-hint");
-  function hideEditHint(){linkEditHint.hidden=true;main.classList.remove("link-edit-margin");}
   function leadingLink(line){
     const start=line.from+prefixOf(line.text).offset;
     const action=view.state.field(layout).actions.get(start);
@@ -780,21 +832,12 @@ export function createEditor({go,change,flash}) {
         showLineAction(line,top);
       }else hideLineActions();
     }
-    if(isMobile()||!popup.hidden||!searchPopup.hidden)return hideEditHint();
-    const row=rowAt(event);
-    if(!row?.action)return hideEditHint();
-    const rect=row.label?.getBoundingClientRect();
-    const top=rect?rect.top+(rect.height-24)/2:view.documentTop+(row.block.top+row.block.bottom-24)/2;
-    linkEditHint.style.left=Math.max(0,row.leftEdge-30)+"px";
-    linkEditHint.style.top=top+"px";
-    linkEditHint.hidden=false;
-    main.classList.toggle("link-edit-margin",event.clientX<row.leftEdge);
   });
-  main.addEventListener("pointerleave",()=>{hideEditHint();if(!isMobile()&&lineMenu.hidden)hideLineActions();});
-  window.addEventListener("scroll",()=>{hideLineActions();hideSelectionActions();if(isMobile())queueMicrotask(refreshActionUI);},true);
-  window.addEventListener("resize",()=>{hideLineActions();hideSelectionActions();queueMicrotask(refreshActionUI);});
-  window.addEventListener("scroll",hideEditHint,true);
-  window.addEventListener("blur",hideEditHint);
+  main.addEventListener("pointerleave",()=>{if(!isMobile()&&lineMenu.hidden)hideLineActions();});
+  window.addEventListener("scroll",event=>{if(!lineMenu.hidden){if(!lineMenu.contains(event.target))positionLineMenu();return;}hideLineActions();hideSelectionActions();if(isMobile())queueMicrotask(refreshActionUI);},true);
+  function onResize(){if(!lineMenu.hidden){positionLineMenu();return;}hideLineActions();hideSelectionActions();queueMicrotask(refreshActionUI);}
+  window.addEventListener("resize",onResize);
+  window.visualViewport?.addEventListener("resize",onResize);
   main.addEventListener("pointerdown",event=>{
     const target=marginStart(event);
     if(!target)return;
@@ -809,7 +852,11 @@ export function createEditor({go,change,flash}) {
     event.preventDefault();
     hide();hideSuggestions();closeLinkEditor();closeSearchEditor();
     const action=down.action&&leadingLink(view.state.doc.lineAt(down.start));
-    if(action){showActionEditor(action);return;}
+    if(action){
+      hideSelectionActions();
+      const line=view.state.doc.lineAt(down.start),block=view.lineBlockAt(line.from);
+      showLineAction(line,view.documentTop+block.top);openLineMenu();return;
+    }
     view.dispatch({selection:{anchor:down.start},effects:syntaxFocus.of(true),scrollIntoView:true});
     view.focus();
     view.dispatch({selection:{anchor:down.start},scrollIntoView:true});
@@ -819,7 +866,7 @@ export function createEditor({go,change,flash}) {
   return {
     show(name,text) {
       pendingTitles.clear();
-      hide(); hideSuggestions(); hideEditHint(); hideLineActions();hideSelectionActions();closeLinkEditor();closeSearchEditor();
+      hide(); hideSuggestions();  hideLineActions();hideSelectionActions();closeLinkEditor();closeSearchEditor();
       parent.inert = false;
       const previous = pages.get(name);
       const state = previous?.doc.toString()===text ? previous : stateFor(name,text);

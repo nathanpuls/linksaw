@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Text} from "@codemirror/state";
+import {EditorState, Text} from "@codemirror/state";
+import {history, isolateHistory, undo} from "@codemirror/commands";
 import {paragraphAt, removeLineRange, headingChange} from "../notebook/line-actions.mjs";
 
 test("logical lines and blank-line-separated paragraphs are different ranges",()=>{
@@ -34,4 +35,14 @@ test("deleting the final line does not leave an extra empty line",()=>{
   const doc=Text.of(["Keep","Remove"]);
   const last=doc.line(2),change=removeLineRange(doc,last.from,last.to);
   assert.equal(doc.replace(change.from,change.to,Text.empty).toString(),"Keep");
+});
+
+test("clear page undo restores exactly the current page without undoing an earlier edit",()=>{
+  let state=EditorState.create({doc:"before",extensions:[history()]});
+  const dispatch=tr=>{state=tr.state;};
+  dispatch(state.update({changes:{from:0,to:6,insert:"after"},userEvent:"input.complete"}));
+  dispatch(state.update({changes:{from:0,to:state.doc.length},annotations:isolateHistory.of("full"),userEvent:"delete.page"}));
+  assert.equal(state.doc.toString(),"");
+  assert.equal(undo({state,dispatch}),true);
+  assert.equal(state.doc.toString(),"after");
 });
