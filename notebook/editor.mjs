@@ -417,8 +417,8 @@ export function createEditor({go,change,flash}) {
     preview.hidden = false;
     const r = event.target.getBoundingClientRect();
     preview.style.left = Math.max(8,Math.min(r.left,innerWidth-preview.offsetWidth-8))+"px";
-    const above = r.top-preview.offsetHeight-8;
-    preview.style.top = (above>=8 ? above : Math.min(r.bottom+8,innerHeight-preview.offsetHeight-8))+"px";
+    const below=r.bottom+8, above=r.top-preview.offsetHeight-8;
+    preview.style.top=(below+preview.offsetHeight<=innerHeight-8 ? below : Math.max(8,above))+"px";
   });
   parent.addEventListener("pointerleave",hide);
   window.addEventListener("scroll",hide,true);
