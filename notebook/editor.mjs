@@ -2,10 +2,11 @@ import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline} from "@codemirror/commands";
 import {linePair, prefixOf, formatLine, webAddress, compactLabel} from "./format.mjs";
-import {SEARCHES} from "./searches.mjs";
+import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts} from "./searches.mjs";
 
 const edit = StateEffect.define();
 const revise = StateEffect.define();
+const refreshSearches=StateEffect.define();
 
 class Label extends WidgetType {
   constructor(pair, from) { super(); this.pair = pair; this.from = from; }
@@ -97,7 +98,7 @@ const layout = StateField.define({
       if (effect.is(edit)) { editing = effect.value; revising = false; }
       if (effect.is(revise)) { editing = effect.value; revising = true; }
     }
-    if (editing === old.editing && revising === old.revising && !tr.docChanged) return old;
+    if (editing === old.editing && revising === old.revising && !tr.docChanged && !tr.effects.some(e=>e.is(refreshSearches))) return old;
     return format(tr.newDoc,editing,revising);
   },
   provide: field => [
@@ -112,6 +113,9 @@ export function createEditor({go,change,flash}) {
   const pages = new Map();
   const suggestions=document.querySelector("#suggestions");
   const popup=document.querySelector("#link-editor");
+  const shortcutDialog=document.querySelector("#shortcut-dialog");
+  const shortcutList=shortcutDialog.querySelector("#shortcut-list");
+  const shortcutError=shortcutDialog.querySelector("#shortcut-error");
   const labelInput=popup.querySelector("[name=label]");
   const urlInput=popup.querySelector("[name=url]");
   let view, pointer, hovered, holdTimer, held=false, popupAction=null, suggestion=null, selected=-1;
@@ -188,18 +192,20 @@ export function createEditor({go,change,flash}) {
     const {head,empty}=v.state.selection.main;
     const line=v.state.doc.lineAt(head);
     if(head!==line.to) return hideSuggestions();
-    const match=empty && /^\s*@([a-z0-9_-]*)$/i.exec(line.text.slice(prefixOf(line.text).offset,head-line.from));
+    const prefix=prefixOf(line.text).offset;
+    const match=empty && /^(\s*)@(?:([a-z0-9_-]*)|([ \t]+))$/i.exec(line.text.slice(prefix,head-line.from));
     if(!match) return hideSuggestions();
-    const term=match[1].toLowerCase();
-    const names=Object.keys(SEARCHES).filter(name=>name.toLowerCase().startsWith(term));
-    if(!names.length) return hideSuggestions();
-    const start=head-match[1].length-1;
+    const term=(match[2]??"").toLowerCase();
+    const names=getShortcuts().map(row=>row.name).filter(name=>name.toLowerCase().startsWith(term));
+    names.push(null); // "Edit shortcuts" stays available even with no matching names.
+    const start=line.from+prefix+match[1].length;
     if(!suggestion || suggestion.start!==start || suggestion.head!==head) selected=-1;
     suggestion={start,head,names};
     selected=Math.min(selected,names.length-1);
     suggestions.replaceChildren(...names.map((name,i)=>{
       const button=document.createElement("button");
-      button.type="button"; button.textContent="@"+name;
+      button.type="button"; button.textContent=name?"@"+name:"Edit shortcuts";
+      if(name===null)button.className="edit-shortcuts";
       button.setAttribute("role","option");
       button.setAttribute("aria-selected",String(i===selected));
       button.addEventListener("pointerdown",e=>e.preventDefault());
@@ -207,14 +213,27 @@ export function createEditor({go,change,flash}) {
       return button;
     }));
     suggestions.hidden=false;
+    if(selected>=0) {
+      const row=suggestions.children[selected];
+      if(row) {
+        const top=row.offsetTop,bottom=top+row.offsetHeight;
+        if(top<suggestions.scrollTop)suggestions.scrollTop=top;
+        else if(bottom>suggestions.scrollTop+suggestions.clientHeight)suggestions.scrollTop=bottom-suggestions.clientHeight;
+      }
+    }
     let rect;
     try { rect=v.coordsAtPos(head); } catch {}
     positionBox(suggestions,rect);
   }
   function chooseSuggestion(i=Math.max(0,selected)) {
     if(!suggestion) return false;
-    const {start,head,names}=suggestion, insert="@"+names[i]+" ";
+    const {start,head,names}=suggestion;
     hideSuggestions();
+    if(names[i]===null) {
+      if(/^@\s*$/.test(view.state.sliceDoc(start,head))) view.dispatch({changes:{from:start,to:head,insert:""},selection:{anchor:start},userEvent:"input.complete"});
+      openShortcutEditor(); return true;
+    }
+    const insert="@"+names[i]+" ";
     view.dispatch({changes:{from:start,to:head,insert},selection:{anchor:start+insert.length},userEvent:"input.complete"});
     view.focus();
     return true;
@@ -224,6 +243,55 @@ export function createEditor({go,change,flash}) {
     selected=selected<0?(delta>0?0:suggestion.names.length-1):(selected+delta+suggestion.names.length)%suggestion.names.length;
     renderSuggestions(view); return true;
   }
+  function shortcutRow(row={name:"",template:""}) {
+    const wrapper=document.createElement("div");
+    wrapper.className="shortcut-row";
+    const name=document.createElement("input");
+    name.name="shortcut-name"; name.placeholder="Name"; name.setAttribute("aria-label","Shortcut name"); name.value=row.name; name.autocomplete="off";
+    const template=document.createElement("input");
+    template.name="shortcut-url"; template.placeholder="https://example.com/search?q=$"; template.setAttribute("aria-label","Search URL"); template.value=row.template; template.inputMode="url"; template.autocomplete="off";
+    const remove=document.createElement("button");
+    remove.type="button"; remove.className="remove-shortcut"; remove.textContent="×"; remove.setAttribute("aria-label","Remove shortcut");
+    remove.addEventListener("click",()=>wrapper.remove());
+    wrapper.append(name,template,remove);
+    return wrapper;
+  }
+  function populateShortcuts(rows) {
+    shortcutList.replaceChildren(...rows.map(shortcutRow));
+    shortcutError.textContent="";
+  }
+  function openShortcutEditor() {
+    hide(); hideSuggestions(); closeLinkEditor(); populateShortcuts(getShortcuts());
+    if(shortcutDialog.showModal) shortcutDialog.showModal(); else shortcutDialog.setAttribute("open","");
+    shortcutDialog.querySelector("[data-add]").focus();
+  }
+  function closeShortcutEditor() {
+    if(shortcutDialog.close) shortcutDialog.close(); else shortcutDialog.removeAttribute("open");
+    view.focus();
+  }
+  function refreshShortcutFormatting() {
+    for(const [name,state] of pages) if(state!==view.state) pages.set(name,state.update({effects:refreshSearches.of(null)}).state);
+    view.dispatch({effects:refreshSearches.of(null)});
+    hideSuggestions();
+  }
+  shortcutList.addEventListener("input",()=>{shortcutError.textContent="";});
+  shortcutDialog.querySelector("[data-add]").addEventListener("click",()=>{
+    const row=shortcutRow(); shortcutList.append(row); row.querySelector("input").focus();
+  });
+  shortcutDialog.querySelector("[data-reset]").addEventListener("click",()=>populateShortcuts(defaultShortcuts()));
+  shortcutDialog.querySelector("[data-cancel]").addEventListener("click",closeShortcutEditor);
+  shortcutDialog.addEventListener("cancel",e=>{e.preventDefault();closeShortcutEditor();});
+  shortcutDialog.querySelector("form").addEventListener("submit",e=>{
+    e.preventDefault();
+    const rows=Array.from(shortcutList.querySelectorAll(".shortcut-row"),row=>({
+      name:row.querySelector("[name=shortcut-name]").value,template:row.querySelector("[name=shortcut-url]").value,
+    })).filter(row=>row.name.trim()||row.template.trim());
+    try { saveShortcuts(rows); }
+    catch(error) { shortcutError.textContent=error.name==="QuotaExceededError"?"Unable to save settings in this browser.":error.message;return; }
+    refreshShortcutFormatting();
+    closeShortcutEditor();
+  });
+  window.addEventListener("storage",event=>{if(event.key===SEARCH_KEY){reloadShortcuts();refreshShortcutFormatting();}});
   function linkPair(action) {
     if(action.pair) return action.pair;
     if(action.dest && !action.dest.startsWith("#") && action.style!=="link search" && action.dest!=="toggle") {

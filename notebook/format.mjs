@@ -1,4 +1,4 @@
-import {searchAddress} from "./searches.mjs";
+import {searchAddress, legacyGoogle} from "./searches.mjs";
 
 const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w/@#-])#[a-z0-9][a-z0-9_-]{0,79}(?![\w-])/gi;
 
@@ -77,11 +77,12 @@ export function formatLine(text, from, mark, {skipBody=false}={}) {
   }
   if(skipBody) return;
   const body=text.slice(prefix);
-  const command=/^(\s*)@([a-z][\w-]*)\s+(.+)$/i.exec(body);
+  const command=/^(\s*)@([a-z][\w-]*)(?:\s+(.*))?$/i.exec(body);
+  const quick=/^(\s*)@\s+(.+)$/.exec(body);
   const slash=/^(\s*)\/(?!\/)(.*)$/.exec(body);
-  const destination=command ? searchAddress(command[2],command[3]) : slash ? searchAddress("Google",slash[2]) : null;
+  const destination=command ? searchAddress(command[2],command[3]??"") : quick ? legacyGoogle(quick[2]) : slash ? legacyGoogle(slash[2]) : null;
   if(destination) {
-    const indentation=(command||slash)[1].length;
+    const indentation=(command||quick||slash)[1].length;
     mark("link search",from+prefix+indentation,from+text.length,destination);
     return;
   }

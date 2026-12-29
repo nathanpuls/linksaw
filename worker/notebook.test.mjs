@@ -249,3 +249,43 @@ test("Maps shortcut launches a Google Maps search with encoded address",t=>{
   assert.equal(url.searchParams.get("api"),"1");
   assert.equal(url.searchParams.get("query"),"Kingwood, TX & parks");
 });
+
+test("shortcut name alone opens the site's homepage; Return still writes a newline",t=>{
+  for(const [text,href] of [["@YouTube","https://www.youtube.com/"],["@Maps ","https://www.google.com/maps/"],["@Amazon","https://www.amazon.com/"]]){
+    const {editor,click,key,source,opened}=notebook(t,text);
+    click(editor.querySelector(".search"));
+    assert.equal(opened[0][0],href);
+    key("Enter");
+    assert.equal(source(),text+"\n");
+    assert.equal(opened.length,1);
+  }
+});
+
+test("custom shortcuts are validated, stored separately and can replace built-ins",t=>{
+  const {editor,window,key,source,click,opened}=notebook(t,"@");
+  key("ArrowLeft");key("ArrowRight");
+  window.document.querySelector(".edit-shortcuts").click();
+  const dialog=window.document.querySelector("#shortcut-dialog");
+  assert.equal(dialog.hasAttribute("open"),true);
+  const first=dialog.querySelector(".shortcut-row");
+  first.querySelector("[name=shortcut-name]").value="MyGitHub";
+  first.querySelector("[name=shortcut-url]").value="https://github.com/nathanpuls?tab=repositories&q=$";
+  dialog.querySelector("form").dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
+  assert.equal(dialog.hasAttribute("open"),false);
+  const rows=JSON.parse(window.localStorage.getItem("linksaw.searches.v1"));
+  assert.equal(rows[0].name,"MyGitHub");
+  assert.equal(source(),"");
+  // Existing notebook source does not contain the shortcut settings.
+  assert.equal(window.localStorage.getItem("linksaw.notebook.v1"),JSON.stringify({home:""}));
+});
+
+test("space after @ means default Google search; unknown aliases are plain text",t=>{
+  const {editor,click,opened}=notebook(t,"@ cats & dogs\n@random something");
+  assert.equal(editor.querySelectorAll(".search").length,1);
+  click(editor.querySelector(".search"));
+  assert.equal(new URL(opened[0][0]).searchParams.get("q"),"cats & dogs");
+  const bare=notebook(t,"@ ");
+  bare.key("ArrowLeft");bare.key("ArrowRight");
+  assert.equal(bare.window.document.querySelector("#suggestions").hidden,false);
+  assert.ok(bare.window.document.querySelector(".edit-shortcuts"));
+});
