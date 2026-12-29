@@ -140,7 +140,7 @@ function updateMenu() {
       const link=document.createElement("a");
       link.href=type==="anchor"?"#a="+encodeURIComponent(name):"#";
       if(type==="anchor")link.dataset.anchor=name;else link.dataset.top="";
-      link.textContent=type==="top"?"Top":"#"+name;
+      link.textContent=type==="top"?"All":"#"+name;
       link.addEventListener("click",event=>{
         event.preventDefault();closeMenu();
         if(type==="anchor")jump(name,true);

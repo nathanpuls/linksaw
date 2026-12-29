@@ -548,7 +548,7 @@ test("search pop-up edits a query, preserves inheritance, and lets users overrid
 test("sidebar collects real section anchors, deduplicates and preserves order",t=>{
   const {window,editor,click,source}=notebook(t,"!#Projects\n#Ideas #Projects\n-**#Family**\nhttps://example.com/#fragment\n@coffee #search\nAddress=Use #value\n[example #label](https://example.com)\n#home");
   const doc=window.document,links=()=>[...doc.querySelectorAll("#page-list a")];
-  assert.deepEqual(links().map(a=>a.textContent),["Top","#Projects","#Ideas","#Family","#home"]);
+  assert.deepEqual(links().map(a=>a.textContent),["All","#Projects","#Ideas","#Family","#home"]);
   assert.equal(links()[0].getAttribute("aria-current"),"page");
   click(links()[1]);assert.equal(window.location.hash,"");
   assert.equal(links()[1].getAttribute("aria-current"),"location");
@@ -567,7 +567,7 @@ test("sidebar follows edits and hides when no page links remain",t=>{
   editor.dispatchEvent(paste);
   assert.equal(sidebar.hidden,false);
   assert.equal(doc.body.classList.contains("has-section-anchors"),true);
-  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["Top","#Recipes","#Work"]);
+  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["All","#Recipes","#Work"]);
   button.click();assert.equal(button.getAttribute("aria-expanded"),"true");
   button.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
   assert.equal(button.getAttribute("aria-expanded"),"false");
@@ -666,7 +666,7 @@ test("legacy pages are removed from storage and navigation",t=>{
   assert.equal(source(),"#Projects\n#New");
   assert.ok(editor.textContent.includes("#Projects"));
   assert.equal(doc.querySelectorAll("[data-page]").length,0);
-  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["Top","#Projects","#New"]);
+  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["All","#Projects","#New"]);
   assert.deepEqual(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")),{home:"#Projects\n#New"});
 });
 test("legacy page data alone does not show a sidebar",t=>{
