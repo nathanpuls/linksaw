@@ -561,16 +561,19 @@ test("sidebar follows edits and hides when no page links remain",t=>{
   const {window,editor,key}=notebook(t,"",{mobile:true});
   const doc=window.document,sidebar=doc.querySelector("#page-sidebar"),button=doc.querySelector("#page-menu-toggle");
   assert.equal(sidebar.hidden,true);
+  assert.equal(doc.body.classList.contains("has-section-anchors"),false);
   const paste=new window.Event("paste",{bubbles:true,cancelable:true});
   Object.defineProperty(paste,"clipboardData",{value:{getData:type=>type==="text/plain"?"#Recipes\n#Work":""}});
   editor.dispatchEvent(paste);
   assert.equal(sidebar.hidden,false);
+  assert.equal(doc.body.classList.contains("has-section-anchors"),true);
   assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["Top","#Recipes","#Work"]);
   button.click();assert.equal(button.getAttribute("aria-expanded"),"true");
   button.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
   assert.equal(button.getAttribute("aria-expanded"),"false");
   key("a",{ctrlKey:true});key("Backspace");
   assert.equal(sidebar.hidden,true);
+  assert.equal(doc.body.classList.contains("has-section-anchors"),false);
 });
 
 test("YouTube video IDs are restricted to supported hosts and paths",()=>{

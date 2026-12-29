@@ -39,6 +39,8 @@
   #editor .cm-editor { outline:none; }
   #editor .cm-scroller { font:400 17px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; overflow:visible; }
   #editor .cm-content { padding:0; min-height:calc(100vh - 132px); caret-color:var(--ink); }
+  /* Leave enough room for even the final anchor to align at its 72px scroll margin. */
+  body.has-section-anchors #editor .cm-content { padding-bottom:max(0px,calc(100vh - 104px)); padding-bottom:max(0px,calc(100dvh - 104px)); }
   #editor .cm-line { padding:0; }
   #editor .heading { font-size:28px; font-weight:700; line-height:1.45; letter-spacing:-.025em; }
   #editor .subheading { font-size:22px; font-weight:650; line-height:1.55; letter-spacing:-.015em; }

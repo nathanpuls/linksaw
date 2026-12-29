@@ -143,6 +143,7 @@ function updateMenu() {
   ];
   sidebar.hidden=!rows.length;
   document.body.classList.toggle("has-page-menu",!!rows.length);
+  document.body.classList.toggle("has-section-anchors",!!sections.length);
   if(!rows.length)closeMenu();
   if(JSON.stringify(displayedPages)!==JSON.stringify(rows)){
     displayedPages=rows;
