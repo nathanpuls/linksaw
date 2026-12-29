@@ -1,7 +1,7 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
-import {linePair, prefixOf, formatLine, webAddress, compactLabel} from "./format.mjs";
+import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel} from "./format.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -66,10 +66,14 @@ function format(doc, editing = -1, revising = false) {
     const tagName = style === "strong" || style === "em" ? style : "span";
     marks.push(Decoration.mark({class:style,tagName,attributes}).range(start,end));
   }
+  const groups=[];
   for (let n=1;n<=doc.lines;n++) {
     const {text,from,to} = doc.line(n);
+    const depth=/^[ \t]*/.exec(text)[0].replace(/\t/g,"    ").length;
+    if(text.trim())while(groups.length && depth<=groups.at(-1).depth)groups.pop();
+    const inheritedSearch=groups.at(-1)?.name??null;
     const pair = linePair(text);
-    if (!pair) formatLine(text,from,mark);
+    if (!pair) formatLine(text,from,mark,{inheritedSearch});
     else {
       formatLine(text,from,mark,{skipBody:true});
       if(editing!==from) {
@@ -79,6 +83,8 @@ function format(doc, editing = -1, revising = false) {
         actions.set(start,{start,end:to,pair,lineStart:from});
       }
     }
+    const group=searchGroup(text);
+    if(group)groups.push({depth,name:group});
   }
   return {editing,revising,actions,decorations:Decoration.set(marks,true),atoms:Decoration.set(replacements)};
 }

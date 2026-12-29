@@ -302,3 +302,24 @@ test("Tab indents a search while keeping editor focus, Shift-Tab outdents",t=>{
   key("Tab",{shiftKey:true});
   assert.equal(source(),"@Google parent\n@YouTube child");
 });
+
+test("indented plain lines inherit the nearest @ shortcut group",t=>{
+  const home="@Maps \n  houston\n  austin\n  @YouTube\n    live music\n  los angeles\nOutside";
+  const {editor,click,opened,source,key}=notebook(t,home);
+  const links=Array.from(editor.querySelectorAll(".search"));
+  assert.deepEqual(links.map(n=>n.textContent.trim()),["@Maps","houston","austin","@YouTube","live music","los angeles"]);
+  for(const node of links)click(node);
+  assert.equal(opened[0][0],"https://www.google.com/maps/");
+  assert.equal(new URL(opened[1][0]).searchParams.get("query"),"houston");
+  assert.equal(new URL(opened[2][0]).searchParams.get("query"),"austin");
+  assert.equal(opened[3][0],"https://www.youtube.com/");
+  assert.equal(new URL(opened[4][0]).searchParams.get("search_query"),"live music");
+  assert.equal(new URL(opened[5][0]).searchParams.get("query"),"los angeles");
+  assert.equal(source(),home);
+});
+
+test("explicit unknown commands, URLs and named values retain their own behavior in groups",t=>{
+  const {editor,source}=notebook(t,"@Maps\n  @Random text\n  google.com\n  Site=https://example.com/\n  @Google cafes\n  boston");
+  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["@Maps","@Google cafes","boston"]);
+  assert.equal(editor.querySelector(".named").textContent,"Site");
+});

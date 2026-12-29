@@ -64,7 +64,13 @@ export function linePair(text) {
   return pair ? {...pair,offset:prefix.offset} : null;
 }
 
-export function formatLine(text, from, mark, {skipBody=false}={}) {
+export function searchGroup(text) {
+  const body=text.slice(prefixOf(text).offset);
+  const parent=/^@([a-z][\w-]*)\s*$/i.exec(body);
+  return parent && searchAddress(parent[1]) ? parent[1] : null;
+}
+
+export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=null}={}) {
   const {offset:prefix,heading,task}=prefixOf(text);
   if(heading) {
     mark(heading.style,from,from);
@@ -80,9 +86,10 @@ export function formatLine(text, from, mark, {skipBody=false}={}) {
   const command=/^(\s*)@([a-z][\w-]*)(?:\s+(.*))?$/i.exec(body);
   const quick=/^(\s*)@\s+(.+)$/.exec(body);
   const slash=/^(\s*)\/(?!\/)(.*)$/.exec(body);
-  const destination=command ? searchAddress(command[2],command[3]??"") : quick ? legacyGoogle(quick[2]) : slash ? legacyGoogle(slash[2]) : null;
+  const inherited=(body.trim() && !/^[@/#]/.test(body.trimStart()) && !webAddress(body.trim())) ? inheritedSearch : null;
+  const destination=command ? searchAddress(command[2],command[3]??"") : quick ? legacyGoogle(quick[2]) : slash ? legacyGoogle(slash[2]) : inherited ? searchAddress(inherited,body) : null;
   if(destination) {
-    const indentation=(command||quick||slash)[1].length;
+    const indentation=(command||quick||slash)?.[1].length??0;
     mark("link search",from+prefix+indentation,from+text.length,destination);
     return;
   }
