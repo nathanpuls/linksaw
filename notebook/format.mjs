@@ -126,7 +126,7 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
     mark("link search",start,from+text.length,destination,null,searchTooltip(name,destination,!!explicit,!explicit&&!!quick));
     if(command||quick){
       const marker=/^@[ \t]*/.exec(body.slice(indentation))[0];
-      mark("syntax",start,start+marker.length);
+      mark("link-syntax",start,start+marker.length);
     }
     return;
   }

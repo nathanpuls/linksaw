@@ -146,7 +146,7 @@ test("pasting a single URL gives it a compact label and preserves its source", t
   Object.defineProperty(event,"clipboardData",{value:{getData:()=>url}});
   editor.dispatchEvent(event);
   assert.equal(source(),"example.com="+url);
-  assert.ok(editor.textContent.includes(url));
+  assert.equal(editor.querySelector(".named").textContent,"example.com");
   key("Enter");
   assert.equal(source(),"example.com="+url+"\n");
   assert.equal(editor.querySelector(".named").textContent,"example.com");
@@ -387,8 +387,12 @@ test("inactive formatting hides syntax without changing source and Alt-click rev
 
 test("active named links, tasks and compact URL source reveal without changing data",t=>{
   const link=notebook(t,"Google=https://google.com");
+  assert.equal(link.editor.textContent,"Google");
+  link.key("ArrowLeft");
   assert.equal(link.editor.textContent,"Google=https://google.com");
   assert.equal(link.editor.querySelector(".named"),null);
+  for(let i=0;i<"Google=https://google.com".length;i++)link.key("ArrowRight");
+  assert.equal(link.editor.querySelector(".named").textContent,"Google");
   link.key("Enter");
   assert.equal(link.source(),"Google=https://google.com\n");
   assert.equal(link.editor.querySelector(".named").textContent,"Google");
@@ -416,6 +420,7 @@ test("Escape first dismisses autocomplete, then blurs and renders clean source",
   assert.notEqual(window.document.activeElement,editor);
   assert.equal(source(),"@");
   const link=notebook(t,"Google=https://google.com");
+  link.key("ArrowLeft");
   assert.equal(link.editor.textContent,"Google=https://google.com");
   link.key("Escape");
   assert.notEqual(link.window.document.activeElement,link.editor);
@@ -427,6 +432,8 @@ test("search marker hides on inactive line and reappears on the active line",t=>
   const {editor,source,window,key,click,opened}=notebook(t,"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
   assert.equal(editor.querySelector(".search").textContent,"Amazon wallet");
   assert.equal(editor.querySelectorAll(".search")[1].textContent,"Maps");
+  assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");
+  key("ArrowLeft");
   assert.equal(editor.querySelectorAll(".search")[3].textContent,"@coffee shops");
   key("Escape");
   assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");

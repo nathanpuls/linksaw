@@ -45,8 +45,14 @@ class Task extends WidgetType {
 
 // Text, clipboard selections, undo and shared snapshots always use the source.
 // Replacement widgets affect the display only; source is shown on the active line.
-function format(doc, editing = -1, revising = false, activeLine = -1, focused = false) {
+function format(doc, editing = -1, revising = false, activeLine = -1, focused = false, caret = -1) {
   const marks = [], replacements = [], actions = new Map();
+  // A caret to the right is not an edit of the link. A caret before or
+  // inside its source (or an actual text edit) reveals that source.
+  function expanded(start,end,wholeLine=false){
+    const from=doc.lineAt(start).from;
+    return editing===from || activeLine===from && caret<end && (wholeLine||caret>=start);
+  }
   function mark(style, start, end, dest, pair, tooltip) {
     if (start === end) {
       marks.push(Decoration.line({class:style}).range(start));
@@ -54,13 +60,13 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     }
     // Hide punctuation only on inactive lines. The document and undo history
     // retain it, and a caret on the line reveals the original notation.
-    if(style==="syntax" && doc.lineAt(start).from!==activeLine) {
+    if((style==="syntax" && doc.lineAt(start).from!==activeLine) || (style==="link-syntax" && !expanded(start,actions.get(start)?.end??end,true))) {
       marks.push(Decoration.replace({}).range(start,end));
       return;
     }
     if(style==="task" || style==="compact") {
       actions.set(start,{start,end,dest,style,pair,inline:style==="compact"});
-      if(doc.lineAt(start).from===activeLine)return;
+      if(style==="task"?doc.lineAt(start).from===activeLine:expanded(start,end))return;
       const widget=style==="task"?new Task(doc.sliceString(start,end),start):new Label(pair,start);
       const range=Decoration.replace({widget}).range(start,end);
       marks.push(range); replacements.push(range);
@@ -86,7 +92,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
       formatLine(text,from,mark,{skipBody:true});
       const start=from+pair.offset;
       actions.set(start,{start,end:to,pair,lineStart:from});
-      if(editing!==from && activeLine!==from) {
+      if(!expanded(start,to,true)) {
         const range=Decoration.replace({widget:new Label(pair,start)}).range(start,to);
         replacements.push(range); marks.push(range);
       }
@@ -94,7 +100,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     const group=searchGroup(text);
     if(group)groups.push({depth,name:group});
   }
-  return {editing,revising,activeLine,focused,actions,decorations:Decoration.set(marks,true),atoms:Decoration.set(replacements)};
+  return {editing,revising,activeLine,focused,caret,actions,decorations:Decoration.set(marks,true),atoms:Decoration.set(replacements)};
 }
 
 const layout = StateField.define({
@@ -105,17 +111,18 @@ const layout = StateField.define({
     let {editing, revising, focused} = old;
     if (editing !== line.from) revising = false;
     if (tr.docChanged) {
-      editing = revising || tr.isUserEvent("input.type") || tr.isUserEvent("delete") ? line.from : -1;
+      editing = revising || tr.isUserEvent("input.type") || tr.isUserEvent("input.paste") || tr.isUserEvent("delete") ? line.from : -1;
     }
+    if(tr.isUserEvent("select.pointer")){editing=-1;revising=false;}
     if (editing !== line.from) editing = -1;
     for (const effect of tr.effects) {
       if (effect.is(edit)) { editing = effect.value; revising = false; }
       if (effect.is(revise)) { editing = effect.value; revising = true; }
-      if (effect.is(syntaxFocus)) focused=effect.value;
+      if (effect.is(syntaxFocus)) {focused=effect.value;if(!focused){editing=-1;revising=false;}}
     }
-    const activeLine=focused ? line.from : -1;
-    if (activeLine===old.activeLine && focused===old.focused && editing === old.editing && revising === old.revising && !tr.docChanged && !tr.effects.some(e=>e.is(refreshSearches))) return old;
-    return format(tr.newDoc,editing,revising,activeLine,focused);
+    const activeLine=focused ? line.from : -1,caret=focused ? cursor.head : -1;
+    if (caret===old.caret && activeLine===old.activeLine && focused===old.focused && editing === old.editing && revising === old.revising && !tr.docChanged && !tr.effects.some(e=>e.is(refreshSearches))) return old;
+    return format(tr.newDoc,editing,revising,activeLine,focused,caret);
   },
   provide: field => [
     EditorView.decorations.from(field, data => data.decorations),
@@ -476,11 +483,18 @@ export function createEditor({go,change,flash}) {
     pointer = null;
     clearTimeout(holdTimer);
     if(held){held=false;event.preventDefault();return;}
-    if (!down?.action || event.shiftKey || Math.hypot(event.clientX-down.x,event.clientY-down.y)>6) return;
+    if (!down || event.shiftKey || Math.hypot(event.clientX-down.x,event.clientY-down.y)>6) return;
+    if(!down.action){
+      if(view.state.selection.main.empty){
+        const a=currentAction();
+        if(a && a.dest!=="toggle" && a.end===view.state.selection.main.head)view.dispatch({effects:edit.of(-1)});
+      }
+      return;
+    }
     if (event.altKey) {
       if(down.action.pair&&!down.action.inline) reveal(down.action);
       else if(linkPair(down.action)) showLinkEditor(down.action);
-      else { view.focus(); view.dispatch({selection:{anchor:down.action.end},effects:syntaxFocus.of(true)}); }
+      else { view.focus(); view.dispatch({selection:{anchor:down.action.start},effects:syntaxFocus.of(true)}); }
       return;
     }
     // Opening is not editing. If the link was already being edited, collapse
