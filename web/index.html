@@ -23,7 +23,6 @@
   #page-list a { display:block; padding:7px 10px; border-radius:7px; text-decoration:none; color:var(--ink); overflow-wrap:anywhere; }
   #page-list a:hover { background:var(--selection); }
   #page-list a[aria-current] { font-weight:650; background:var(--selection); }
-  .legacy-page-label { font-size:11px; color:var(--ink); opacity:.55; padding:12px 10px 3px; }
   #page-list a:focus-visible,#page-menu-toggle:focus-visible { outline:1px solid var(--ink); outline-offset:2px; }
   @media(min-width:801px) {
     body.has-page-menu { padding-left:192px; }
@@ -140,8 +139,8 @@
 </head>
 <body>
 <aside id="page-sidebar" hidden>
-  <button id="page-menu-toggle" type="button" aria-label="Pages" aria-expanded="false" aria-controls="page-menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9h18M3 15h12"/></svg></button>
-  <nav id="page-menu" aria-label="Pages"><div id="page-list"></div></nav>
+  <button id="page-menu-toggle" type="button" aria-label="Sections" aria-expanded="false" aria-controls="page-menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9h18M3 15h12"/></svg></button>
+  <nav id="page-menu" aria-label="Sections"><div id="page-list"></div></nav>
 </aside>
 <main>
   <div id="editor"></div>

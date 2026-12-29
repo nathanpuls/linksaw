@@ -548,7 +548,7 @@ test("search pop-up edits a query, preserves inheritance, and lets users overrid
 test("sidebar collects real section anchors, deduplicates and preserves order",t=>{
   const {window,editor,click,source}=notebook(t,"!#Projects\n#Ideas #Projects\n-**#Family**\nhttps://example.com/#fragment\n@coffee #search\nAddress=Use #value\n[example #label](https://example.com)\n#home");
   const doc=window.document,links=()=>[...doc.querySelectorAll("#page-list a")];
-  assert.deepEqual(links().map(a=>a.textContent),["Top","#Projects","#Ideas","#Family"]);
+  assert.deepEqual(links().map(a=>a.textContent),["Top","#Projects","#Ideas","#Family","#home"]);
   assert.equal(links()[0].getAttribute("aria-current"),"page");
   click(links()[1]);assert.equal(window.location.hash,"");
   assert.equal(links()[1].getAttribute("aria-current"),"location");
@@ -659,25 +659,31 @@ test("heading hashtags take priority over earlier references without collecting 
   assert.deepEqual(pageAnchors(text),[{name:"Ideas",from:14},{name:"Projects",from:21}]);
 });
 
-test("separate pages remain reachable from Pages without converting or replacing their text",t=>{
+test("legacy pages are preserved in storage but no longer navigable or listed",t=>{
   const {window,editor,click,source}=notebook(t,"#Projects\n!#New",{pages:{Projects:"Old project content",Orphan:"Unlinked page"}});
   const doc=window.document;
   click(doc.querySelector("[data-anchor=Projects]"));
   assert.equal(source(),"#Projects\n#New");
   assert.ok(editor.textContent.includes("#Projects"));
-  click(doc.querySelector("[data-page=Projects]"));
-  assert.equal(window.location.hash,"#Projects");
-  assert.equal(editor.textContent,"Old project content");
-  assert.equal(doc.querySelector("[data-top]"),null);
-  assert.equal(doc.querySelector("[data-page=home]").textContent,"Whiteboard");
-  click(doc.querySelector("[data-page=Orphan]"));
-  assert.equal(editor.textContent,"Unlinked page");
+  assert.equal(doc.querySelectorAll("[data-page]").length,0);
+  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["Top","#Projects","#New"]);
   assert.equal(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")).Projects,"Old project content");
-  click(doc.querySelector("[data-page=home]"));
-  assert.equal(doc.querySelector("[data-top]").textContent,"Top");
+  assert.equal(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")).Orphan,"Unlinked page");
 });
-
-
+test("legacy page data alone does not show a sidebar",t=>{
+  const {window}=notebook(t,"Plain note",{pages:{Old:"Old content"}});
+  assert.equal(window.document.querySelector("#page-sidebar").hidden,true);
+});
+test("new URL snapshots have no home route or legacy pages",async t=>{
+  const {window,click}=notebook(t,"#Work\nDo things",{pages:{Old:"Archived content"}});
+  window.TextEncoder=TextEncoder;window.TextDecoder=TextDecoder;
+  click(window.document.querySelector("[data-anchor=Work]"));
+  await new Promise(r=>setTimeout(r,140));
+  assert.match(window.location.hash,/^#s=raw3\./);
+  const params=new URLSearchParams(window.location.hash.slice(1));
+  assert.equal(params.get("a"),"Work");
+  assert.deepEqual(JSON.parse(Buffer.from(params.get("s").slice(5),"base64url").toString()),{home:"#Work\nDo things"});
+});
 test("ordinary hashtag sections are headings while inline references remain normal text",t=>{
   const {editor,window}=notebook(t,"#Weekend plans\nSee #Weekend later");
   assert.equal(editor.querySelector(".heading").textContent,"#Weekend plans");

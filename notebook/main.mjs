@@ -61,7 +61,7 @@ const V3_WELCOME = V2_WELCOME.replace("#Heading","!Heading").replace("/news link
 const WELCOME = V2_WELCOME.replace("/news links to a page. Tap it to create or open that page.","#news marks a section. Click a hashtag or its sidebar item to jump there.").replace("#/Ideas is a clickable heading.","#Ideas is a heading and a section anchor.");
 
 const status = document.getElementById("status");
-let notebook = Object.create(null), current = "home", timer, routing = 0;
+let notebook = Object.create(null), timer, routing = 0;
 let storageWarning = "";
 let snapshotId = null, initialized = false;
 const snapshotKey=id=>KEY+".snapshot."+id;
@@ -130,17 +130,11 @@ function closeMenu(restoreFocus=false) {
   menuButton.setAttribute("aria-expanded","false");
   if(restoreFocus && !sidebar.hidden)menuButton.focus();
 }
-function anchors(){return pageAnchors(notebook[current]??"").filter(a=>a.name!=="home");}
+function anchors(){return pageAnchors(notebook.home??"");}
 function updateMenu() {
   const sections=anchors();
-  // Preserve access to previous separate pages, including unlinked notes.
-  const legacy=Object.keys(notebook).filter(name=>name!=="home"&&(notebook[name].trim()||name===current));
   if(activeAnchor&&!sections.some(a=>a.name===activeAnchor))activeAnchor=null;
-  const rows=[
-    ...(sections.length?[{type:"top",name:current}]:[]),
-    ...sections.map(a=>({type:"anchor",name:a.name})),
-    ...(legacy.length?[{type:"label",name:"Pages"},...(current!=="home"?[{type:"home",name:"home"}]:[]),...legacy.map(name=>({type:"page",name}))]:[])
-  ];
+  const rows=sections.length?[{type:"top",name:""},...sections.map(a=>({type:"anchor",name:a.name}))]:[];
   sidebar.hidden=!rows.length;
   document.body.classList.toggle("has-page-menu",!!rows.length);
   document.body.classList.toggle("has-section-anchors",!!sections.length);
@@ -148,35 +142,27 @@ function updateMenu() {
   if(JSON.stringify(displayedPages)!==JSON.stringify(rows)){
     displayedPages=rows;
     pageList.replaceChildren(...rows.map(({type,name})=>{
-      if(type==="label"){const label=document.createElement("div");label.className="legacy-page-label";label.textContent=name;return label;}
       const link=document.createElement("a");
-      link.href=type==="anchor"?"#"+encodeURIComponent(current)+"?a="+encodeURIComponent(name):"#"+encodeURIComponent(name);
-      if(type==="anchor")link.dataset.anchor=name;else if(type==="top")link.dataset.top="";else link.dataset.page=name;
-      link.textContent=type==="top"?"Top":type==="home"?"Whiteboard":type==="anchor"?"#"+name:name;
+      link.href=type==="anchor"?"#a="+encodeURIComponent(name):"#";
+      if(type==="anchor")link.dataset.anchor=name;else link.dataset.top="";
+      link.textContent=type==="top"?"Top":"#"+name;
       link.addEventListener("click",event=>{
         event.preventDefault();closeMenu();
         if(type==="anchor")jump(name);
-        else if(type==="top"){activeAnchor=null;editor.jumpTo(0);updateMenu();updateAddress();}
-        else go(name);
+        else {activeAnchor=null;editor.jumpTo(0);updateMenu();updateAddress();}
       });
       return link;
     }));
   }
   for(const link of pageList.querySelectorAll("a")){
     if(link.dataset.anchor===activeAnchor)link.setAttribute("aria-current","location");
-    else if(!activeAnchor&&(link.hasAttribute("data-top")||link.dataset.page===current))link.setAttribute("aria-current","page");
+    else if(!activeAnchor&&link.hasAttribute("data-top"))link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
 }
 function jump(name){
-  if(name==="home"){
-    if(current!=="home")go("home");
-    else {activeAnchor=null;editor.jumpTo(0);updateMenu();updateAddress();}
-    return;
-  }
   const section=anchors().find(a=>a.name===name);
   if(section){activeAnchor=name;editor.jumpTo(section.from);updateMenu();updateAddress();}
-  else if(Object.hasOwn(notebook,name))go(name);
 }
 menuButton.addEventListener("click",()=>{
   const open=sidebar.classList.toggle("menu-open");
@@ -194,30 +180,23 @@ window.addEventListener("resize",()=>{
   if(window.innerWidth>800)closeMenu();
 });
 
-function go(name) {
-  if (!NAME.test(name) || name === current) return;
-  history.pushState(historyEntry(), "", "#" + encodeURIComponent(name));
-  show(name);
-}
-
-function show(name) {
-  current = NAME.test(name) ? name : "home";
+function show() {
   activeAnchor=null;
-  if (!Object.hasOwn(notebook,current)) { notebook[current] = ""; persist(); }
   closeMenu();
-  editor.show(current, notebook[current]);
+  editor.show("home",notebook.home);
   updateMenu();
   updateAddress();
   window.scrollTo(0,0);
 }
 
 function parseRoute() {
-  const hash = location.hash.slice(1), separator = hash.indexOf("?");
-  let rawName = separator < 0 ? hash : hash.slice(0,separator);
-  try { rawName = decodeURIComponent(rawName); } catch { rawName = ""; }
-  const name = NAME.test(rawName) ? rawName : "home";
-  const params = new URLSearchParams(separator < 0 ? "" : hash.slice(separator+1));
-  return {name, anchor:params.get("a"), snapshot: params.get("s") ?? params.get("state")};
+  const hash=location.hash.slice(1), separator=hash.indexOf("?");
+  // Read previous #home?s=... URLs as well as the new #s=... format.
+  const modern=separator<0 && hash.includes("=");
+  const params=new URLSearchParams(modern?hash:separator<0?"":hash.slice(separator+1));
+  let oldName=modern?"":separator<0?hash:hash.slice(0,separator);
+  try { oldName=decodeURIComponent(oldName); } catch { oldName=""; }
+  return {anchor:params.get("a")??(oldName!=="home"&&NAME.test(oldName)?oldName:null),snapshot:params.get("s")??params.get("state")};
 }
 
 function base64url(bytes) {
@@ -233,7 +212,7 @@ async function transform(bytes, stream) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 }
 async function makeSnapshot() {
-  const bytes = new TextEncoder().encode(JSON.stringify(notebook));
+  const bytes = new TextEncoder().encode(JSON.stringify({home:notebook.home}));
   if (typeof CompressionStream === "undefined") return "raw3." + base64url(bytes);
   return "gz3." + base64url(await transform(bytes,new CompressionStream("gzip")));
 }
@@ -248,7 +227,7 @@ async function unpack(snapshot) {
 
 async function route() {
   const id = ++routing;
-  const {name,anchor,snapshot} = parseRoute();
+  const {anchor,snapshot} = parseRoute();
   clearTimeout(addressTimer);
   ++revision;
   // A shared snapshot is its own notebook. Opening it in another tab must
@@ -275,7 +254,7 @@ async function route() {
     editor.reset(); snapshotId=null; notebook=load();
   }
   initialized=true;
-  if(id === routing){show(name);if(anchor&&NAME.test(anchor)&&anchors().some(a=>a.name===anchor))jump(anchor);}
+  if(id === routing){show();if(anchor&&NAME.test(anchor)&&anchors().some(a=>a.name===anchor))jump(anchor);}
 }
 
 let addressTimer, revision = 0;
@@ -286,7 +265,7 @@ function updateAddress() {
     try {
       const packed = await makeSnapshot();
       if (version !== revision) return;
-      const hash = "#" + encodeURIComponent(current) + "?s=" + packed + (activeAnchor?"&a="+encodeURIComponent(activeAnchor):"");
+      const hash = "#s=" + packed + (activeAnchor?"&a="+encodeURIComponent(activeAnchor):"");
       history.replaceState(historyEntry(), "", hash);
       if (location.hash !== hash) throw Error("Address too long");
     } catch {
@@ -298,7 +277,7 @@ function updateAddress() {
 const editor = createEditor({
   go:jump, flash,
   change(text) {
-    notebook[current] = text;
+    notebook.home = text;
     updateMenu();
     persist();
     updateAddress();
@@ -310,7 +289,7 @@ window.addEventListener("storage",event=>{
   if(snapshotId || event.key !== KEY || !event.newValue) return;
   try {
     notebook = normalize(JSON.parse(event.newValue));
-    editor.sync(current,notebook[current] ?? "");
+    editor.sync("home",notebook.home);
     updateMenu();
     updateAddress();
   } catch { /* Ignore invalid writes from another tab. */ }
