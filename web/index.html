@@ -59,14 +59,14 @@
   #status:empty { display:none; }
   #suggestions,#link-editor,#search-editor,#line-actions,#selection-actions { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
   #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden] { display:none; }
-  #line-actions { width:min(254px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:5px; display:grid; gap:8px; }
-  #line-actions.has-editor { width:min(520px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr) minmax(220px,238px); align-items:start; }
+  #line-actions { width:min(310px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:5px; display:grid; gap:8px; }
+  #line-actions.has-editor { width:min(576px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr) minmax(275px,294px); align-items:start; }
   #line-actions #line-edit-fields { min-width:0; border-right:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding-right:10px; }
   #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; gap:4px; }
   #line-actions #link-editor button,#line-actions #search-editor button { width:auto; text-align:center; padding:6px 10px; }
   #line-actions #line-edit-select { width:100%; margin:0 0 7px; font:14px system-ui; color:var(--ink); background:var(--paper); border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; }
   #line-action-buttons { display:grid; gap:5px; min-width:0; }
-  .line-format-actions { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; }
+  .line-format-actions { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:2px; }
   #line-actions .line-format-actions button,#selection-actions button { min-width:27px; height:32px; padding:4px; display:grid; place-items:center; }
   #line-actions .line-format-actions button[aria-pressed=true] { background:var(--selection); }
   #line-actions .line-format-actions button:disabled { opacity:.27; cursor:default; background:transparent; }
@@ -152,6 +152,8 @@
         <button type="button" data-line="link" aria-label="Link" title="Link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7a5 5 0 0 1 0-10h2m6 0h2a5 5 0 1 1 0 10h-2M8 12h8"/></svg></button>
         <button type="button" data-line="search" aria-label="Search shortcut" title="Search shortcut"><span class="format-glyph" aria-hidden="true">@</span></button>
         <button type="button" data-line="page" aria-label="Page link" title="Page link"><span class="format-glyph" aria-hidden="true">#</span></button>
+        <button type="button" data-line="copy-line" aria-label="Copy line" title="Copy line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+        <button type="button" data-line="delete-line" aria-label="Delete line" title="Delete line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 4v7m4-7v7"/></svg></button>
       </div>
     </div>
   </div>

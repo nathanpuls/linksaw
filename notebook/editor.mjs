@@ -1,8 +1,8 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
-import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
+import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory} from "@codemirror/commands";
 import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink} from "./format.mjs";
-import {headingChange} from "./line-actions.mjs";
+import {headingChange, removeLineRange} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -360,6 +360,19 @@ export function createEditor({go,change,flash}) {
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const doc=view.state.doc,line=doc.lineAt(lineTarget.from);
     const start=line.from+prefixOf(line.text).offset;
+    if(kind==="copy-line"){
+      const text=line.text;
+      hideLineActions();
+      if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>flash("Copied"),()=>flash("Copy unavailable."));else flash("Copy unavailable.");
+      return;
+    }
+    if(kind==="delete-line"){
+      const removal=removeLineRange(doc,line.from,line.to);
+      hideLineActions();
+      view.dispatch({changes:removal,selection:{anchor:Math.min(removal.from,doc.length-(removal.to-removal.from))},annotations:isolateHistory.of("full"),userEvent:"delete.line"});
+      view.focus();
+      return;
+    }
     if(kind==="page"){
       const existing=[...view.state.field(layout).actions.values()].find(a=>isPageAction(a)&&a.start>=line.from&&a.end<=line.to);
       hideLineActions();
