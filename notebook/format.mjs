@@ -51,10 +51,30 @@ export function prefixOf(text) {
   return {offset,heading,task};
 }
 
+// The source URL remains exact. Prefer a meaningful local title from its
+// path (or search query) without fetching the destination or using an API.
+export function safeLinkLabel(value) {
+  return String(value??"").replace(/[\r\n:<>/?&=]/g," ").trim().replace(/^[!#@-]+/,"").replace(/\s+/g," ").trim().slice(0,120).trim();
+}
+
 export function compactLabel(url) {
   try {
-    const host=new URL(url).hostname.replace(/^www\./i,"");
-    return host || url;
+    const parsed=new URL(url),host=parsed.hostname.replace(/^www\./i,"");
+    const segments=parsed.pathname.split("/").filter(Boolean);
+    let slug=decodeURIComponent(segments.at(-1)??"");
+    if(/^(search|results)$/i.test(slug) || /(^|\.)amazon\.com$/i.test(host)&&slug==="s"){
+      const query=parsed.searchParams.get("q")??parsed.searchParams.get("search_query")??parsed.searchParams.get("query")??parsed.searchParams.get("k");
+      if(query){const label=safeLinkLabel(query);if(label)return label;}
+    }
+    slug=slug.replace(/\.(?:html?|php|aspx?|pdf|md|txt)$/i,"").replace(/^(?:19|20)\d{2}[-_]\d{2}[-_]\d{2}[-_]/,"").replace(/[-_]\d{6,}$/,"");
+    // Skip generic endpoints and opaque identifiers (document IDs, UUIDs,
+    // tracking codes, and videos whose titles are absent from the address).
+    if(!slug || /^(?:index|home|default|watch|view|edit|open|share|download|login|signin|search|results|s|id|embed)$/i.test(slug)
+      || /^[a-f0-9-]{16,}$/i.test(slug) || /^[a-z0-9]{24,}$/i.test(slug)
+      || /^[a-z0-9_-]{16,}$/i.test(slug)&&!/[aeiou]/i.test(slug) || !/\p{L}/u.test(slug)
+      || /(?:^|\.)(?:youtu\.be)$/i.test(host))return host;
+    const label=safeLinkLabel(slug.replace(/[-_]+/g," "));
+    return label ? label.charAt(0).toUpperCase()+label.slice(1) : host;
   } catch { return url; }
 }
 

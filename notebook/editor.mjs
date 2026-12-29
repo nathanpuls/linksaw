@@ -1,7 +1,7 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
-import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel} from "./format.mjs";
+import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel} from "./format.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -359,13 +359,32 @@ export function createEditor({go,change,flash}) {
   popup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeLinkEditor();view.focus();}});
   document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!popup.contains(e.target))closeLinkEditor();});
   function smartPaste(event,v) {
-    const value=event.clipboardData?.getData("text/plain")?.trim();
-    if(!value || !webAddress(value)) return false;
+    const plain=event.clipboardData?.getData("text/plain")?.trim();
+    if(!plain)return false;
+    let value=plain,hint="";
+    // Clipboard HTML is parsed only in an inert template; never render it.
+    // A single copied anchor may already carry the actual title.
+    const html=event.clipboardData?.getData("text/html");
+    if(html){
+      const template=document.createElement("template");
+      template.innerHTML=html;
+      const anchors=template.content.querySelectorAll("a[href]");
+      if(anchors.length===1){
+        const href=anchors[0].getAttribute("href"),url=webAddress(href??"");
+        const label=anchors[0].textContent.trim();
+        const text=template.content.textContent.trim().replace(/\s+/g," ");
+        if(url && ((webAddress(plain)===url) || (!webAddress(plain)&&text===plain.replace(/\s+/g," ")&&label===plain))){
+          if(!webAddress(plain))value=href;
+          if(label&&!webAddress(label))hint=safeLinkLabel(label);
+        }
+      }
+    }
+    if(!webAddress(value))return false;
     const {from,to}=v.state.selection.main;
     const line=v.state.doc.lineAt(from), prefix=prefixOf(line.text);
     if(to!==line.to || from!==line.from+prefix.offset) return false;
     const selected=v.state.sliceDoc(from,to).trim();
-    const label=selected&&!webAddress(selected)?selected:compactLabel(webAddress(value));
+    const label=selected&&!webAddress(selected)?selected:hint||compactLabel(webAddress(value));
     const insert=label+"="+value;
     if(linePair(insert)?.value!==value) return false;
     event.preventDefault();

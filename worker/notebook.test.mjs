@@ -469,3 +469,23 @@ test("v2 heading and page source migrate once, retaining URLs, search queries, a
   assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:converted,Projects:"-Call"});
   assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v3.snapshot."+dom.window.history.state.snapshotId)),{home:"!Shared\n#Projects",Projects:"!!Notes"});
 });
+
+test("pasted article links get meaningful labels with no changes to the target address",t=>{
+  const {editor,window,source,key,click,opened}=notebook(t,"");
+  const url="https://en.wikipedia.org/wiki/Peter_Thiel";
+  const event=new window.Event("paste",{bubbles:true,cancelable:true});
+  Object.defineProperty(event,"clipboardData",{value:{getData:type=>type==="text/plain"?url:""}});
+  editor.dispatchEvent(event);
+  assert.equal(source(),"Peter Thiel="+url);
+  key("Enter");
+  assert.equal(editor.querySelector(".named").textContent,"Peter Thiel");
+  click(editor.querySelector(".named"));assert.equal(opened[0][0],url);
+});
+test("a copied HTML link uses its real title instead of the URL slug",t=>{
+  const {editor,window,source}=notebook(t,"");
+  const url="https://example.com/article/123456";
+  const event=new window.Event("paste",{bubbles:true,cancelable:true});
+  Object.defineProperty(event,"clipboardData",{value:{getData:type=>type==="text/plain"?"A very helpful article":'<a href="'+url+'">A very helpful article</a>'}});
+  editor.dispatchEvent(event);
+  assert.equal(source(),"A very helpful article="+url);
+});
