@@ -403,3 +403,22 @@ test("active named links, tasks and compact URL source reveal without changing d
   assert.equal(task.source(),"-[x]Call Mom\n");
   assert.equal(task.editor.querySelector(".task").getAttribute("aria-checked"),"true");
 });
+
+test("Escape first dismisses autocomplete, then blurs and renders clean source",t=>{
+  const {editor,key,window,source}=notebook(t,"@");
+  editor.focus();key("ArrowLeft");key("ArrowRight");
+  const menu=window.document.querySelector("#suggestions");
+  assert.equal(menu.hidden,false);
+  key("Escape");
+  assert.equal(menu.hidden,true);
+  assert.equal(window.document.activeElement,editor);
+  key("Escape");
+  assert.notEqual(window.document.activeElement,editor);
+  assert.equal(source(),"@");
+  const link=notebook(t,"Google=https://google.com");
+  assert.equal(link.editor.textContent,"Google=https://google.com");
+  link.key("Escape");
+  assert.notEqual(link.window.document.activeElement,link.editor);
+  assert.equal(link.editor.querySelector(".named").textContent,"Google");
+  assert.equal(link.source(),"Google=https://google.com");
+});

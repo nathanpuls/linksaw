@@ -379,7 +379,14 @@ export function createEditor({go,change,flash}) {
     {key:"Shift-Tab",run:indentLess},
     {key:"Enter",run:enter},
     {key:"Shift-Enter",run:insertNewline},
-    {key:"Escape",run:()=>{if(suggestion){hideSuggestions();return true;}return finish();}},
+    {key:"Escape",run:()=>{
+      if(suggestion){hideSuggestions();return true;}
+      if(!popup.hidden){closeLinkEditor();return true;}
+      if(shortcutDialog.open){closeShortcutEditor();return true;}
+      hide();finish();view.contentDOM.blur();
+      view.dispatch({effects:syntaxFocus.of(false)});
+      return true;
+    }},
     {key:"Mod-Enter",run:()=>{const a=currentAction(); if(!a)return false;activate(a);return true;}},
     {key:"Alt-Enter",run:()=>{const a=currentAction(); if(!a || !linkPair(a))return false;if(a.pair&&!a.inline)reveal(a);else showLinkEditor(a);return true;}},
   ];
