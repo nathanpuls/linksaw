@@ -62,3 +62,44 @@ export function migrateNote(text){
     return result;
   }).join("\n");
 }
+
+// v2 used #Heading and /page. Transform only recognized prefixes and page
+// links, retaining full URLs, named values, and the original search query.
+const V2_LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w@./-])\/(?!\/)[a-z0-9][a-z0-9_-]{0,79}(?![\w/-])/gi;
+function v2Prefix(line){
+  const indent=/^[ \t]*/.exec(line)[0];
+  let offset=indent.length, heading=false, task=false, converted=line;
+  for(let i=0;i<2;i++){
+    const rest=line.slice(offset);
+    const h=!heading && /^(#{1,2})(?!#)[ \t]*/.exec(rest);
+    const t=!task && /^-(?:[ \t]?\[([ xX])\])?/.exec(rest);
+    if(h){
+      heading=true;
+      converted=converted.slice(0,offset)+"!".repeat(h[1].length)+converted.slice(offset+h[1].length);
+      offset+=h[0].length;
+    }else if(t){
+      task=true;offset+=t[0].length;
+      if(/[ \t]/.test(line[offset]||""))offset++;
+    }else break;
+  }
+  return {indent,prefix:converted.slice(0,offset),body:line.slice(offset)};
+}
+function v2Links(text){return text.replace(V2_LINK,m=>m.startsWith("/")?"#"+m.slice(1):m);}
+export function migrateV2Note(text){
+  const groups=[];
+  return text.split("\n").map(line=>{
+    const {indent,prefix,body}=v2Prefix(line);
+    const depth=indent.replace(/\t/g,"    ").length;
+    if(line.trim())while(groups.length && depth<=groups.at(-1))groups.pop();
+    const inherited=groups.length>0 && body.trim() && !/^[@/#]/.test(body.trimStart()) && !webAddress(body.trim());
+    const parent=/^@([a-z][\w-]*)\s*$/i.exec(body);
+    if(parent && searchAddress(parent[1]))groups.push(depth);
+    if(namedValue(body)||webAddress(body)||/^@/.test(body.trimStart())||inherited)return prefix+body;
+    let last=0,result="";
+    for(const m of body.matchAll(/\[((?:\\.|[^\]\\])+)\]\((\S+?)\)(?=$|\s|[.,;!?])/g)){
+      if(!webAddress(m[2]))continue;
+      result+=v2Links(body.slice(last,m.index))+m[0];last=m.index+m[0].length;
+    }
+    return prefix+result+v2Links(body.slice(last));
+  }).join("\n");
+}

@@ -1,6 +1,6 @@
 import {searchAddress, legacyGoogle, getShortcuts} from "./searches.mjs";
 
-const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w@./-])\/(?!\/)[a-z0-9][a-z0-9_-]{0,79}(?![\w/-])/gi;
+const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w/@#-])#[a-z0-9][a-z0-9_-]{0,79}(?![\w-])/gi;
 
 function trimUrl(text) {
   text = text.replace(/[.,;:!?]+$/g, "");
@@ -27,17 +27,17 @@ export function namedValue(text) {
   if (i < 1 || i === text.length-1 || /[\s=]/.test(text[i-1]+text[i+1])) return null;
   const label = text.slice(0,i);
   const value = text.slice(i+1);
-  if (/^(?:[\s/#@-])|[:/?&<>]/.test(label) || (webAddress(label) && !webAddress(value))) return null;
+  if (/^(?:[\s!/#@-])|[:/?&<>]/.test(label) || (webAddress(label) && !webAddress(value))) return null;
   return {label, value, href:webAddress(value)};
 }
 
 
 export function prefixOf(text) {
   let offset=/^[ \t]*/.exec(text)[0].length, heading=null, task=null;
-  // Prefixes compose without spaces, e.g. "#-Call" or "-#Call".
+  // Prefixes compose without spaces, e.g. "!-Call" or "-!Call".
   for(let i=0;i<2;i++) {
     const rest=text.slice(offset);
-    const h=!heading && /^(#{1,2})(?!#)[ \t]*/.exec(rest);
+    const h=!heading && /^(!{1,2})(?!!)[ \t]*/.exec(rest);
     const t=!task && /^-(?:[ \t]?\[([ xX])\])?/.exec(rest);
     if(h) {
       heading={start:offset,end:offset+h[0].length,style:h[1].length===1?"heading":"subheading"};
@@ -111,15 +111,14 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
 
   function links(chunk, offset) {
     for (const m of chunk.matchAll(LINK)) {
-      const page = m[0].startsWith("/");
+      const page = m[0].startsWith("#");
       const label = page ? m[0] : trimUrl(m[0]);
-      const dest = page ? "#" + label.slice(1) : webAddress(label);
+      const dest = page ? label : webAddress(label);
       if(!dest) continue;
       if(!page && label.length>55) {
         mark("compact",offset+m.index,offset+m.index+label.length,dest,{label:compactLabel(dest),value:label,href:dest});
       } else {
         mark(page?"link page":"link",offset+m.index,offset+m.index+label.length,dest,null,page?"Open "+label:null);
-        if(page)mark("syntax",offset+m.index,offset+m.index+1);
       }
     }
   }
