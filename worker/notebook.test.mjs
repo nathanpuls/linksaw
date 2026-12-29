@@ -548,7 +548,7 @@ test("search pop-up edits a query, preserves inheritance, and lets users overrid
 test("sidebar collects real section anchors, deduplicates and preserves order",t=>{
   const {window,editor,click,source}=notebook(t,"!#Projects\n#Ideas #Projects\n-**#Family**\nhttps://example.com/#fragment\n@coffee #search\nAddress=Use #value\n[example #label](https://example.com)\n#home");
   const doc=window.document,links=()=>[...doc.querySelectorAll("#page-list a")];
-  assert.deepEqual(links().map(a=>a.textContent),["All","#Projects","#Ideas","#Family","#home"]);
+  assert.deepEqual(links().map(a=>a.textContent),["All","#Projects","#Ideas #Projects","#Family","#home"]);
   assert.equal(links()[0].getAttribute("aria-current"),"page");
   click(links()[1]);assert.equal(window.location.hash,"");
   assert.equal(links()[1].getAttribute("aria-current"),"location");
@@ -647,7 +647,7 @@ test("legacy headings migrate to visible hashtag sections without retaining old 
   assert.equal(editor.querySelector(".heading").textContent,"#Heading");
   assert.equal(source(),"#Heading\n#Subheading");
   assert.equal(window.localStorage.getItem("linksaw.notebook.v3.before-sections"),null);
-  assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,7);
+  assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,8);
   assert.equal(window.document.querySelector("#page-editor"),null);
   assert.equal(window.document.querySelector("#line-actions-toggle"),null);
   assert.ok(window.document.querySelector("#line-actions").contains(window.document.querySelector("#preview")));
@@ -687,7 +687,7 @@ test("ordinary hashtag sections are headings while inline references remain norm
   const {editor,window}=notebook(t,"#Weekend plans\nSee #Weekend later");
   assert.equal(editor.querySelector(".heading").textContent,"#Weekend plans");
   assert.equal(editor.querySelectorAll(".heading").length,1);
-  assert.equal(window.document.querySelectorAll("[data-anchor=Weekend]").length,1);
+  assert.deepEqual([...window.document.querySelectorAll("[data-anchor]")].map(a=>a.dataset.anchor),["Weekend plans"]);
   assert.equal(migrateSections("!Weekend plans\n!!Notes\n!#Things\n!Google=https://google.com\n!-Call Mom"),"#Weekend plans\n#Notes\n#Things\n!Google=https://google.com\n-#Call Mom");
 });
 
@@ -713,5 +713,17 @@ test("sidebar focus hides other sections without changing the note, scrolling re
   assert.equal(source(),text);
   window.dispatchEvent(new window.WheelEvent("wheel"));
   assert.equal(editor.querySelectorAll(".outside-focus-section").length,0);
+  assert.equal(source(),text);
+});
+
+test("multiword hashtags use the entire heading and distinct anchors",async t=>{
+  const text="#Weekend plans\nFirst\n#Weekend chores\nSecond\n#A heading with spaces";
+  const {window,editor,click,source}=notebook(t,text);
+  assert.deepEqual([...window.document.querySelectorAll("[data-anchor]")].map(a=>a.dataset.anchor),["Weekend plans","Weekend chores","A heading with spaces"]);
+  assert.deepEqual([...editor.querySelectorAll(".heading .page")].map(a=>a.textContent),["#Weekend plans","#Weekend chores","#A heading with spaces"]);
+  window.TextEncoder=TextEncoder;window.TextDecoder=TextDecoder;
+  click(window.document.querySelector('[data-anchor="Weekend chores"]'));
+  await new Promise(r=>setTimeout(r,140));
+  assert.equal(new URLSearchParams(window.location.hash.slice(1)).get("a"),"Weekend chores");
   assert.equal(source(),text);
 });

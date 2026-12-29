@@ -55,8 +55,10 @@ export function prefixOf(text) {
 // A hashtag at the start of a logical line is both a heading and anchor.
 export function sectionTag(text){
   const {offset}=prefixOf(text);
-  const match=/^#([a-z0-9][a-z0-9_-]{0,79})(?![\w-])/i.exec(text.slice(offset));
-  return match?{name:match[1],start:offset,end:offset+match[0].length}:null;
+  const body=text.slice(offset);
+  const match=/^#(?!#)[ \t]*(\S.*)$/u.exec(body);
+  const name=match?.[1].trim();
+  return name?{name,start:offset,end:offset+body.trimEnd().length}:null;
 }
 
 // The source URL remains exact. Prefer a meaningful local title from its
@@ -131,6 +133,7 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   }
   if(skipBody) return;
   const body=text.slice(prefix);
+  if(section)mark("link page",from+section.start,from+section.end,"#"+section.name);
   const command=/^(\s*)@([a-z][\w-]*)(?:\s+(.*))?$/i.exec(body);
   const quick=/^(\s*)@(.*)$/.exec(body);
   const inherited=(body.trim() && !/^[@/#]/.test(body.trimStart()) && !webAddress(body.trim())) ? inheritedSearch : null;
@@ -153,6 +156,7 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   function links(chunk, offset) {
     for (const m of chunk.matchAll(LINK)) {
       const page = m[0].startsWith("#");
+      if(page&&section)continue;
       const label = page ? m[0] : trimUrl(m[0]);
       const dest = page ? label : webAddress(label);
       if(!dest) continue;
@@ -210,7 +214,11 @@ export function pageAnchors(text) {
     if(group)groups.push({depth,name:group});
     offset+=line.length+1;
   }
-  return [...locations.values()].sort((a,b)=>a.from-b.from).map(({name,from})=>({name,from}));
+  // A short inline reference can point to a unique multiword heading.
+  // Do not give that reference a second, misleading sidebar entry.
+  const headings=[...locations.values()].filter(a=>a.rank>=2);
+  return [...locations.values()].filter(a=>a.rank>=2||headings.filter(h=>h.name.split(/\s+/)[0]===a.name).length!==1)
+    .sort((a,b)=>a.from-b.from).map(({name,from})=>({name,from}));
 }
 export function pageLinks(text){return pageAnchors(text).map(a=>a.name);}
 

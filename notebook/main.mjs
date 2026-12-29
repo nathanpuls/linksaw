@@ -5,7 +5,6 @@ import {migrateNote, migrateV2Note, migrateSections} from "./migrate.mjs";
 const OLD_KEY = "linksaw.notebook.v1";
 const V2_KEY = "linksaw.notebook.v2";
 const KEY = "linksaw.notebook.v3";
-const NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 const oldWelcome = `Welcome to Linksaw.
 
 Just type. Your notes save automatically in this browser.
@@ -156,9 +155,10 @@ function updateMenu() {
   }
 }
 function jump(name,focus=false){
-  const sections=anchors(),section=sections.find(a=>a.name===name);
+  const sections=anchors(),matches=sections.filter(a=>a.name.split(/\s+/)[0]===name);
+  const section=sections.find(a=>a.name===name)??(matches.length===1?matches[0]:null);
   if(section){
-    activeAnchor=name;
+    activeAnchor=section.name;
     const next=sections.find(a=>a.from>section.from);
     editor.jumpTo(section.from,focus?next?.from??notebook.home.length+1:null);
     updateMenu();updateAddress();
@@ -249,7 +249,7 @@ async function route() {
     editor.reset(); snapshotId=null; notebook=load();
   }
   initialized=true;
-  if(id === routing){show();if(anchor&&NAME.test(anchor)&&anchors().some(a=>a.name===anchor))jump(anchor);}
+  if(id === routing){show();if(anchor&&anchors().some(a=>a.name===anchor))jump(anchor);}
 }
 
 let addressTimer, revision = 0;

@@ -42,3 +42,14 @@ export function sectionChange(line){
   if(heading)return {from:line.from+heading.start,to:line.from+offset,insert:line.text.slice(heading.end,offset)+"#"};
   return {from:line.from+offset,to:line.from+offset,insert:"#"};
 }
+
+// Toggle the task marker without changing the underlying line content.
+export function taskChange(line){
+  const {task}=prefixOf(line.text);
+  if(task){
+    const end=task.end+(/[ \t]/.test(line.text[task.end]??"")?1:0);
+    return {from:line.from+task.start,to:line.from+end,insert:""};
+  }
+  const start=line.from+/^[ \t]*/.exec(line.text)[0].length;
+  return {from:start,to:start,insert:"-"};
+}

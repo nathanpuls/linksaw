@@ -46,3 +46,11 @@ test("clear page undo restores exactly the current page without undoing an earli
   assert.equal(undo({state,dispatch}),true);
   assert.equal(state.doc.toString(),"after");
 });
+
+test("task toggle adds or removes the marker without changing other syntax",async()=>{
+  const {taskChange}=await import("../notebook/line-actions.mjs");
+  for(const [original,expected] of [["Call Mom","-Call Mom"],["-[x]Call Mom","Call Mom"],["- Call Mom","Call Mom"],["  #Weekend plans","  -#Weekend plans"],["  -#Weekend plans","  #Weekend plans"],["-Google=https://google.com","Google=https://google.com"]]){
+    const change=taskChange({text:original,from:0});
+    assert.equal(original.slice(0,change.from)+change.insert+original.slice(change.to),expected);
+  }
+});

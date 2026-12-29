@@ -2,7 +2,7 @@ import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory} from "@codemirror/commands";
 import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink} from "./format.mjs";
-import {sectionChange, removeLineRange} from "./line-actions.mjs";
+import {sectionChange, taskChange, removeLineRange} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -362,6 +362,7 @@ export function createEditor({go,change,flash}) {
     lineEditable=lineActions.filter(canEditAction);
     const body=line.text.slice(prefixOf(line.text).offset);
     const existing=lineActions.length>0;
+    lineMenu.querySelector('[data-line="task"]').setAttribute("aria-pressed",String(!!prefixOf(line.text).task));
     for(const kind of ["bold","italic"])lineMenu.querySelector('[data-line="'+kind+'"]').disabled=existing||!body.trim();
     for(const kind of ["link","search","page"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
@@ -400,6 +401,7 @@ export function createEditor({go,change,flash}) {
       return;
     }
     if(kind==="page"){hideLineActions();applySection([line]);return;}
+    if(kind==="task"){hideLineActions();view.dispatch({changes:taskChange(line),annotations:isolateHistory.of("full"),userEvent:"input.format"});view.focus();return;}
     if(["link","search"].includes(kind)){
       const existing=lineEditable.find(a=>kind==="search"?!!a.search:!a.search);
       const body=doc.sliceString(start,line.to);
@@ -891,18 +893,12 @@ export function createEditor({go,change,flash}) {
     const row=rowAt(event);
     return row&&event.clientX<row.leftEdge?row:null;
   }
-  function marginHoverRow(event){
+  function textRow(event){
     const row=rowAt(event);
-    if(!row||!view.state.doc.lineAt(row.start).text.trim())return null;
-    // Open only from a generous, quiet gutter. Once open, allow travel
-    // across the same row into its toolbar without prematurely dismissing it.
-    if(lineTarget?.from===row.start&&!lineMenu.hidden)return row;
-    const left=view.contentDOM.getBoundingClientRect().left;
-    if(event.clientX<left&&event.clientX>=left-28){
-      hovered=row.action??null;
-      return row;
-    }
-    return null;
+    const node=event.target.closest?.(".cm-line");
+    if(!row||!node||!view.state.doc.lineAt(row.start).text.trim())return null;
+    // The line itself is the generous hover target, not a tiny gutter.
+    return row;
   }
   function scheduleHover(row){
     const from=row?.start??null;
@@ -915,13 +911,13 @@ export function createEditor({go,change,flash}) {
       if(from===null){hideLineActions();return;}
       const line=view.state.doc.lineAt(Math.min(from,view.state.doc.length));
       showLineAction(line);
-    },from===null?120:100);
+    },from===null?120:350);
   }
   main.addEventListener("pointermove",event=>{
     if(isMobile()||lineMenu.classList.contains("has-editor"))return;
     if(lineMenu.contains(event.target)){clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;return;}
     if(event.buttons||!selectionMenu.hidden){hideLineActions();return;}
-    scheduleHover(marginHoverRow(event));
+    scheduleHover(textRow(event));
   });
   main.addEventListener("pointerleave",()=>{if(!isMobile()&&!lineMenu.classList.contains("has-editor"))scheduleHover(null);});
   window.addEventListener("scroll",event=>{if(lineMenu.classList.contains("has-editor")){if(!lineMenu.contains(event.target))positionLineMenu();return;}hideLineActions();hideSelectionActions();if(isMobile())queueMicrotask(refreshActionUI);},true);
