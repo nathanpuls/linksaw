@@ -429,13 +429,24 @@ export function createEditor({go,change,flash}) {
     if(pointer&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>8)clearTimeout(holdTimer);
     if(isMobile())return;
     const action = actionAt(event.target);
-    const message=action?.tooltip??action?.pair?.value??(action?.dest==="toggle"?null:action?.dest);
+    const pair=action?.pair;
+    const message=action?.tooltip??(pair&&(!pair.href||webAddress(pair.label)!==pair.href)?pair.value:null);
     if (!message) return hide();
     if (hovered === action) return;
     hovered = action;
     preview.textContent = message;
     preview.hidden = false;
-
+    const r=(event.target.closest?.("[data-start]")??event.target).getBoundingClientRect();
+    const w=preview.offsetWidth,h=preview.offsetHeight,gap=8;
+    const right=r.right+gap,left=r.left-w-gap,above=r.top-h-gap,below=r.bottom+gap;
+    const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
+    if(right+w<=innerWidth-gap || left>=gap){
+      preview.style.left=(right+w<=innerWidth-gap?right:left)+"px";
+      preview.style.top=clamp(r.top+(r.height-h)/2,gap,innerHeight-h-gap)+"px";
+    }else{
+      preview.style.left=clamp(r.left,gap,innerWidth-w-gap)+"px";
+      preview.style.top=(below+h<=innerHeight-gap?below:Math.max(gap,above))+"px";
+    }
   });
   parent.addEventListener("pointerleave",hide);
   window.addEventListener("scroll",hide,true);
