@@ -187,3 +187,13 @@ test("shared snapshot opens independently and retains source notebook data",asyn
   assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),primary);
   assert.equal(dom.window.sessionStorage.getItem("linksaw.notebook.v1.snapshot."+dom.window.history.state.snapshotId),detached);
 });
+
+test("checked task source is hidden rather than wrapped inside its checkbox",t=>{
+  const {editor,click,window,source}=notebook(t,"- Keep this on one line");
+  click(editor.querySelector(".task"));
+  const task=editor.querySelector(".done .task");
+  assert.equal(task.textContent,"- [x]");
+  assert.equal(window.getComputedStyle(task.querySelector(".task-source")).display,"none");
+  assert.equal(window.getComputedStyle(task).whiteSpace,"nowrap");
+  assert.equal(source(),"- [x] Keep this on one line");
+});

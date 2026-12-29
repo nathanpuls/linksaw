@@ -25,7 +25,8 @@
   #editor .link { color:var(--link); text-decoration:underline 1px; text-underline-offset:3px; cursor:pointer; }
   #editor .link:hover { text-decoration-thickness:2px; }
   #editor .syntax { opacity:.45; }
-  #editor .task { position:relative; color:transparent; cursor:pointer; display:inline-block; width:1.1em; line-height:inherit; user-select:none; -webkit-touch-callout:none; }
+  #editor .task { position:relative; color:transparent; cursor:pointer; display:inline-block; width:1.1em; height:1em; line-height:1; vertical-align:-.12em; white-space:nowrap; user-select:none; -webkit-touch-callout:none; }
+  #editor .task-source { display:none; }
   #editor .named { -webkit-touch-callout:none; }
   #editor .bullet::after, #editor .task::after { content:""; position:absolute; top:50%; transform:translateY(-50%); background:var(--internal); }
   #editor .bullet::after { left:0; width:6px; height:6px; border-radius:50%; }

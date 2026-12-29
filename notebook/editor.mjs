@@ -31,7 +31,9 @@ class Task extends WidgetType {
     const box=document.createElement("span");
     box.className="task";
     box.dataset.start=String(this.from);
-    box.textContent=this.source;
+    const source=document.createElement("span");
+    source.className="task-source"; source.textContent=this.source; source.setAttribute("aria-hidden","true");
+    box.append(source);
     box.setAttribute("role","checkbox");
     box.setAttribute("aria-checked",String(/\[x\]/i.test(this.source)));
     box.setAttribute("aria-label","Complete task");
