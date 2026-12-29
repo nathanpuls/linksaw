@@ -54,18 +54,20 @@
   #editor .done .item { text-decoration:line-through; }
   #editor .done .named { text-decoration:underline line-through; }
   #editor ::selection { background:var(--selection); }
-  #preview { position:fixed; z-index:2; pointer-events:none; max-width:min(440px,calc(100vw - 24px)); max-height:35vh; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--ink); color:var(--paper); font:13px/1.5 system-ui; padding:7px 11px; border-radius:7px; }
+  #preview { grid-row:1; min-width:0; color:var(--ink); opacity:.72; font:12px/1.45 system-ui; padding:3px 5px 5px; border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #line-actions:has(#preview:not([hidden])) #line-action-buttons { grid-row:2; }
+  #line-actions:has(#preview:not([hidden])) #line-edit-fields { grid-row:3; }
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
   #status:empty { display:none; }
   #suggestions,#link-editor,#search-editor,#line-actions,#selection-actions { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
   #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden] { display:none; }
   #line-actions { width:min(310px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:5px; display:grid; gap:8px; }
-  #line-actions.has-editor { width:min(576px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr) minmax(275px,294px); align-items:start; }
-  #line-actions #line-edit-fields { min-width:0; border-right:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding-right:10px; }
-  #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; gap:4px; }
+  #line-actions.has-editor { width:min(530px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr); align-items:start; }
+  #line-actions #line-edit-fields { min-width:0; grid-row:2; border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding:7px 3px 3px; }
+  #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; gap:8px; }
   #line-actions #link-editor button,#line-actions #search-editor button { width:auto; text-align:center; padding:6px 10px; }
   #line-actions #line-edit-select { width:100%; margin:0 0 7px; font:14px system-ui; color:var(--ink); background:var(--paper); border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; }
-  #line-action-buttons { display:grid; gap:5px; min-width:0; }
+  #line-action-buttons { display:grid; grid-row:1; gap:5px; min-width:0; width:min(100%,298px); }
   .line-format-actions { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:2px; }
   #line-actions .line-format-actions button,#selection-actions button { min-width:27px; height:32px; padding:4px; display:grid; place-items:center; }
   #line-actions .line-format-actions button[aria-pressed=true] { background:var(--selection); }
@@ -82,7 +84,7 @@
   #line-actions [hidden] { display:none; }
   @media(max-width:590px) {
     #line-actions.has-editor { width:min(340px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr); }
-    #line-actions #line-edit-fields { border-right:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding:0 0 10px; }
+
 
   }
   #selection-actions { display:flex; flex-wrap:wrap; gap:2px; padding:4px; }
@@ -123,10 +125,12 @@
     .shortcut-row .remove-shortcut { grid-column:2; grid-row:1; }
     .shortcut-row + .shortcut-row { margin-top:4px; }
   }
-  #link-editor,#search-editor { width:min(320px,calc(100vw - 16px)); padding:12px; display:grid; gap:7px; }
+  #link-editor,#search-editor { width:min(530px,calc(100vw - 16px)); padding:8px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:8px; }
   #link-editor label,#search-editor label { font-size:12px; opacity:.7; }
   #link-editor input,#search-editor input,#search-editor select { font:16px system-ui; color:inherit; background:transparent; border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; min-width:0; width:100%; }
-  #link-editor div,#search-editor div { display:flex; justify-content:flex-end; gap:8px; }
+  #link-editor .edit-field,#search-editor .edit-field { display:grid; gap:4px; min-width:0; }
+  #link-editor .edit-buttons,#search-editor .edit-buttons { display:none; }
+  #link-editor input:focus,#search-editor input:focus,#search-editor select:focus { outline:1px solid var(--ink); outline-offset:0; border-color:var(--ink); }
   #link-editor button,#search-editor button { border:0; border-radius:999px; padding:7px 13px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
   #link-editor button[type=submit],#search-editor button[type=submit] { background:var(--internal); color:var(--paper); }
 </style>
@@ -138,11 +142,9 @@
 </aside>
 <main>
   <div id="editor"></div>
-  <div id="preview" hidden></div>
 
   <div id="line-actions" role="group" aria-label="Format line" hidden>
-    <div id="line-edit-fields" hidden><select id="line-edit-select" aria-label="Link to edit" hidden></select>
-    </div>
+    <div id="preview" hidden></div>
     <div id="line-action-buttons">
       <div class="line-format-actions" aria-label="Format line">
         <button type="button" data-line="heading" aria-label="Heading" title="Heading"><span class="format-glyph" aria-hidden="true">H<sub>1</sub></span></button>
@@ -156,6 +158,8 @@
         <button type="button" data-line="delete-line" aria-label="Delete line" title="Delete line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 4v7m4-7v7"/></svg></button>
       </div>
     </div>
+    <div id="line-edit-fields" hidden><select id="line-edit-select" aria-label="Link to edit" hidden></select>
+    </div>
   </div>
   <div id="selection-actions" role="group" aria-label="Format selection" hidden>
     <button type="button" data-format="bold" aria-label="Bold" title="Bold"><span class="format-glyph" aria-hidden="true">B</span></button>
@@ -166,14 +170,14 @@
   </div>
   <div id="suggestions" role="listbox" aria-label="Search destinations" hidden></div>
   <form id="link-editor" aria-label="Link" hidden>
-    <label for="link-label">Label</label><input id="link-label" name="label" required>
-    <label for="link-value">URL</label><input id="link-value" name="url" type="url" required>
-    <div><button type="button">Cancel</button><button type="submit">Save</button></div>
+    <div class="edit-field"><label for="link-label">Label</label><input id="link-label" name="label" required enterkeyhint="done"></div>
+    <div class="edit-field"><label for="link-value">URL</label><input id="link-value" name="url" type="url" required enterkeyhint="done"></div>
+    <div class="edit-buttons" hidden><button type="button">Cancel</button><button type="submit">Save</button></div>
   </form>
   <form id="search-editor" aria-label="Search" hidden>
-    <label for="search-destination">Destination</label><select id="search-destination" name="destination"></select>
-    <label for="search-query">Query</label><input id="search-query" name="query" placeholder="Search terms" autocomplete="off">
-    <div><button type="button">Cancel</button><button type="submit">Save</button></div>
+    <div class="edit-field"><label for="search-destination">Destination</label><select id="search-destination" name="destination"></select></div>
+    <div class="edit-field"><label for="search-query">Query</label><input id="search-query" name="query" placeholder="Search terms" autocomplete="off" enterkeyhint="done"></div>
+    <div class="edit-buttons" hidden><button type="button">Cancel</button><button type="submit">Save</button></div>
   </form>
   <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
     <form>

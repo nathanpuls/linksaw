@@ -160,6 +160,15 @@ export function createEditor({go,change,flash}) {
   const urlInput=popup.querySelector("[name=url]");
   let view, pointer, hovered, holdTimer, held=false, popupAction=null, suggestion=null, selected=-1;
   function hide() { preview.hidden = true; hovered = null; }
+  function previewMessage(action){
+    const pair=action?.pair;
+    return action?.tooltip??(pair&&(!pair.href||webAddress(pair.label)!==pair.href)?pair.value:null);
+  }
+  function showDestination(action){
+    const message=previewMessage(action);
+    preview.hidden=!message||lineMenu.classList.contains("has-editor");
+    preview.textContent=message??"";
+  }
   function actionAt(target) {
     const node = target?.closest?.("[data-start]");
     return node && view.state.field(layout).actions.get(Number(node.dataset.start));
@@ -225,7 +234,7 @@ export function createEditor({go,change,flash}) {
     if(lineFields.contains(searchPopup))closeSearchEditor();
     lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
     clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;
-    lineMenu.hidden=true;lineTarget=null;mobileToolbar=false;
+    lineMenu.hidden=true;lineTarget=null;mobileToolbar=false;hide();
     lineMenu.classList.remove("has-editor");
   }
   function hideSelectionActions(){selectionMenu.hidden=true;}
@@ -233,7 +242,7 @@ export function createEditor({go,change,flash}) {
   function showLineAction(line) {
     if(editingOverlay() || !selectionMenu.hidden || parent.inert || !line.text.trim())return hideLineActions();
     if(lineTarget?.from===line.from && lineTarget.doc===view.state.doc && !lineMenu.hidden)return;
-    if(!lineMenu.hidden){const requested=mobileToolbar;hideLineActions();mobileToolbar=requested;}
+    if(!lineMenu.hidden){const requested=mobileToolbar,action=hovered;hideLineActions();mobileToolbar=requested;hovered=action;}
     lineTarget={from:line.from,doc:view.state.doc};
     openLineMenu();
   }
@@ -332,7 +341,7 @@ export function createEditor({go,change,flash}) {
       button.title=heading===style?"Remove "+kind:kind==="heading"?"Heading":"Subheading";
     }
     lineMenu.hidden=false;
-    hide();hideSelectionActions();
+    showDestination(hovered && hovered.start>=line.from && hovered.end<=line.to?hovered:null);hideSelectionActions();
     const lineActions=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&(isPageAction(a)||canEditAction(a)));
     lineEditable=lineActions.filter(canEditAction);
     const body=line.text.slice(prefixOf(line.text).offset);
@@ -597,7 +606,10 @@ export function createEditor({go,change,flash}) {
   queryInput.addEventListener("input",()=>queryInput.setCustomValidity(""));
   destinationInput.addEventListener("change",()=>queryInput.setCustomValidity(""));
   searchPopup.querySelector("[type=button]").addEventListener("click",()=>{closeEditingForm(searchPopup);view.focus();});
-  searchPopup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeEditingForm(searchPopup);view.focus();}});
+  searchPopup.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeEditingForm(searchPopup);view.focus();}
+    else if(e.key==="Enter" && !e.isComposing && e.target.matches("input")){e.preventDefault();searchPopup.requestSubmit();}
+  });
 
   function createOrEditLink() {
     const a=currentAction();
@@ -650,7 +662,10 @@ export function createEditor({go,change,flash}) {
   });
   urlInput.addEventListener("input",()=>urlInput.setCustomValidity(""));
   popup.querySelector("[type=button]").addEventListener("click",()=>{closeEditingForm(popup);view.focus();});
-  popup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeEditingForm(popup);view.focus();}});
+  popup.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeEditingForm(popup);view.focus();}
+    else if(e.key==="Enter" && !e.isComposing && e.target.matches("input")){e.preventDefault();popup.requestSubmit();}
+  });
   document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!lineFields.contains(popup)&&!popup.contains(e.target))closeLinkEditor();if(!searchPopup.hidden&&!lineFields.contains(searchPopup)&&!searchPopup.contains(e.target))closeSearchEditor();});
   const pendingTitles=new Set();
   function mapPendingTitles(update) {
@@ -757,27 +772,20 @@ export function createEditor({go,change,flash}) {
   parent.addEventListener("pointermove",event=>{
     if(pointer&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>8)clearTimeout(holdTimer);
     if(isMobile())return;
-    const action = actionAt(event.target);
-    const pair=action?.pair;
-    const message=action?.tooltip??(pair&&(!pair.href||webAddress(pair.label)!==pair.href)?pair.value:null);
-    if (!message) return hide();
-    if (hovered === action) return;
-    hovered = action;
-    preview.textContent = message;
-    preview.hidden = false;
-    const r=(event.target.closest?.("[data-start]")??event.target).getBoundingClientRect();
-    const w=preview.offsetWidth,h=preview.offsetHeight,gap=8;
-    const right=r.right+gap,left=r.left-w-gap,above=r.top-h-gap,below=r.bottom+gap;
-    const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
-    if(right+w<=innerWidth-gap || left>=gap){
-      preview.style.left=(right+w<=innerWidth-gap?right:left)+"px";
-      preview.style.top=clamp(r.top+(r.height-h)/2,gap,innerHeight-h-gap)+"px";
-    }else{
-      preview.style.left=clamp(r.left,gap,innerWidth-w-gap)+"px";
-      preview.style.top=(below+h<=innerHeight-gap?below:Math.max(gap,above))+"px";
+    if(lineMenu.classList.contains("has-editor"))return;
+    const action=actionAt(event.target);
+    if(hovered===action)return;
+    hovered=action;
+    // The destination is part of the hover toolbar, never its own floating popup.
+    if(lineMenu.hidden || (lineTarget && (!action || view.state.doc.lineAt(action.start).from===lineTarget.from))){
+      showDestination(action);
+      if(!lineMenu.hidden)positionLineMenu();
     }
   });
-  parent.addEventListener("pointerleave",hide);
+  parent.addEventListener("pointerleave",event=>{
+    if(lineMenu.contains(event.relatedTarget))return;
+    if(lineMenu.hidden)hide();
+  });
   window.addEventListener("scroll",hide,true);
   window.addEventListener("blur",()=>{hide();hideSuggestions();});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){hide();hideSuggestions();}});

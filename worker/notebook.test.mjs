@@ -645,4 +645,5 @@ test("heading notation remains hidden at the active caret, source and navigation
   assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,9);
   assert.equal(window.document.querySelector("#page-editor"),null);
   assert.equal(window.document.querySelector("#line-actions-toggle"),null);
+  assert.ok(window.document.querySelector("#line-actions").contains(window.document.querySelector("#preview")));
 });
