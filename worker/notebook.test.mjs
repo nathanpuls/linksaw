@@ -313,7 +313,7 @@ test("indented plain lines inherit the nearest @ shortcut group",t=>{
   const home="@Maps \n  houston\n  austin\n  @YouTube\n    live music\n  los angeles\nOutside";
   const {editor,click,opened,source,key}=notebook(t,home);
   const links=Array.from(editor.querySelectorAll(".search"));
-  assert.deepEqual(links.map(n=>n.textContent.trim()),["@Maps","houston","austin","@YouTube","live music","los angeles"]);
+  assert.deepEqual(links.map(n=>n.textContent.trim()),["Maps","houston","austin","YouTube","live music","los angeles"]);
   for(const node of links)click(node);
   assert.equal(opened[0][0],"https://www.google.com/maps/");
   assert.equal(new URL(opened[1][0]).searchParams.get("query"),"houston");
@@ -326,7 +326,7 @@ test("indented plain lines inherit the nearest @ shortcut group",t=>{
 
 test("explicit Google fallback, URLs and named values retain their own behavior in groups",t=>{
   const {editor,source}=notebook(t,"@Maps\n  @Random text\n  google.com\n  Site=https://example.com/\n  @Google cafes\n  boston");
-  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["@Maps","@Random text","@Google cafes","boston"]);
+  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["Maps","Random text","Google cafes","boston"]);
   assert.equal(editor.querySelector(".named").textContent,"Site");
 });
 
@@ -377,7 +377,7 @@ test("inactive formatting hides syntax without changing source and Alt-click rev
   assert.equal(editor.querySelector(".heading .page").textContent,"Ideas");
   const em=editor.querySelector("em");
   assert.equal(em.closest(".cm-line").textContent,"Bold Italic");
-  assert.equal(editor.querySelector(".search").textContent,"@Coffee shops");
+  assert.equal(editor.querySelector(".search").textContent,"Coffee shops");
   click(editor.querySelector(".heading .page"),true);
   assert.equal(editor.querySelector(".heading .page").textContent,"/Ideas");
   assert.equal(editor.querySelector(".heading .page").closest(".cm-line").textContent,"#/Ideas");
@@ -421,4 +421,19 @@ test("Escape first dismisses autocomplete, then blurs and renders clean source",
   assert.notEqual(link.window.document.activeElement,link.editor);
   assert.equal(link.editor.querySelector(".named").textContent,"Google");
   assert.equal(link.source(),"Google=https://google.com");
+});
+
+test("search marker hides on inactive line and reappears on the active line",t=>{
+  const {editor,source,window,key,click,opened}=notebook(t,"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
+  assert.equal(editor.querySelector(".search").textContent,"Amazon wallet");
+  assert.equal(editor.querySelectorAll(".search")[1].textContent,"Maps");
+  assert.equal(editor.querySelectorAll(".search")[3].textContent,"@coffee shops");
+  key("Escape");
+  assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");
+  click(editor.querySelector(".search"),true);
+  assert.equal(editor.querySelector(".search").textContent,"@Amazon wallet");
+  key("Escape");
+  click(editor.querySelector(".search"));
+  assert.equal(opened[0][0],"https://www.amazon.com/s?k=wallet");
+  assert.equal(source(),"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
 });
