@@ -289,3 +289,16 @@ test("space after @ means default Google search; unknown aliases are plain text"
   assert.equal(bare.window.document.querySelector("#suggestions").hidden,false);
   assert.ok(bare.window.document.querySelector(".edit-shortcuts"));
 });
+
+test("Tab indents a search while keeping editor focus, Shift-Tab outdents",t=>{
+  const {editor,key,source,click,opened,window}=notebook(t,"@Google parent\n@YouTube child");
+  editor.focus();
+  key("Tab");
+  assert.equal(source(),"@Google parent\n  @YouTube child");
+  assert.equal(window.document.activeElement,editor);
+  assert.equal(editor.querySelectorAll(".search").length,2);
+  click(editor.querySelectorAll(".search")[1]);
+  assert.equal(new URL(opened[0][0]).searchParams.get("search_query"),"child");
+  key("Tab",{shiftKey:true});
+  assert.equal(source(),"@Google parent\n@YouTube child");
+});

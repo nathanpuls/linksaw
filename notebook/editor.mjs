@@ -1,6 +1,6 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
-import {defaultKeymap, history, historyKeymap, insertNewline} from "@codemirror/commands";
+import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
 import {linePair, prefixOf, formatLine, webAddress, compactLabel} from "./format.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts} from "./searches.mjs";
 
@@ -358,7 +358,8 @@ export function createEditor({go,change,flash}) {
   const keys = [
     {key:"ArrowDown",run:()=>stepSuggestion(1)},
     {key:"ArrowUp",run:()=>stepSuggestion(-1)},
-    {key:"Tab",run:()=>chooseSuggestion()},
+    {key:"Tab",run:v=>suggestion?chooseSuggestion():indentMore(v)},
+    {key:"Shift-Tab",run:indentLess},
     {key:"Enter",run:enter},
     {key:"Shift-Enter",run:insertNewline},
     {key:"Escape",run:()=>{if(suggestion){hideSuggestions();return true;}return finish();}},

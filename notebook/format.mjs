@@ -33,7 +33,7 @@ export function namedValue(text) {
 
 
 export function prefixOf(text) {
-  let offset=0, heading=null, task=null;
+  let offset=/^[ \t]*/.exec(text)[0].length, heading=null, task=null;
   // A heading and a checkbox are independent, e.g. "# - Call" or "- # Call".
   for(let i=0;i<2;i++) {
     const rest=text.slice(offset);
