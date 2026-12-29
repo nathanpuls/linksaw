@@ -134,7 +134,7 @@ export function createEditor({go,change,flash}) {
     hide(); hideSuggestions();
     const {pair,dest,start} = action;
     if (pair) {
-      if (pair.href) window.open(pair.href,"_blank","noopener,noreferrer");
+      if (pair.href) window.open(pair.href,"_self","noopener,noreferrer");
       else {
         const failed = () => {
           if (view.state.field(layout).actions.get(start) === action) reveal(action);
@@ -148,7 +148,7 @@ export function createEditor({go,change,flash}) {
       const insert=/\[x\]/i.test(source)?"-":"- [x]";
       view.dispatch({changes:{from:start,to:action.end,insert},userEvent:"input.toggle"});
     } else if (dest.startsWith("#")) go(dest.slice(1));
-    else window.open(dest,"_blank","noopener,noreferrer");
+    else window.open(dest,"_self","noopener,noreferrer");
   }
   function finish() {
     const start = view.state.field(layout).editing;

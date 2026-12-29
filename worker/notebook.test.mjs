@@ -55,7 +55,7 @@ test("slash searches send only the activated line and hashes open local notes", 
   const url = new URL(href);
   assert.equal(url.origin+url.pathname,"https://www.google.com/search");
   assert.equal(url.searchParams.get("q"),"C++ & café #1");
-  assert.equal(target,"_blank");
+  assert.equal(target,"_self");
   assert.equal(flags,"noopener,noreferrer");
   click(editor.querySelector(".page"));
   assert.equal(window.location.hash,"#news");
@@ -83,7 +83,7 @@ test("named values preview, activate and reveal without losing source", t=>{
   assert.equal(window.document.querySelector("#preview").textContent,url);
   click(news);
   click(address);
-  assert.deepEqual(opened,[[url,"_blank","noopener,noreferrer"]]);
+  assert.deepEqual(opened,[[url,"_self","noopener,noreferrer"]]);
   assert.deepEqual(copied,["123 Main Street"]);
   click(news,true);
   assert(editor.textContent.includes(url));
@@ -106,7 +106,7 @@ test("mobile tap still opens a link and Return after revealing its value keeps t
   const text = "Map=https://example.com/";
   const {editor,opened,key,click,source} = notebook(t,text,{mobile:true});
   click(editor.querySelector(".named"));
-  assert.deepEqual(opened,[["https://example.com/","_blank","noopener,noreferrer"]]);
+  assert.deepEqual(opened,[["https://example.com/","_self","noopener,noreferrer"]]);
   click(editor.querySelector(".named"),true);
   key("Enter");
   assert.equal(source(),text+"\n");
