@@ -113,7 +113,7 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   const {offset:prefix,heading,task}=prefixOf(text);
   if(heading) {
     mark(heading.style,from,from);
-    mark("syntax",from+heading.start,from+heading.end);
+    mark(text.length>heading.end?"heading-syntax":"syntax",from+heading.start,from+heading.end);
   }
   if(task) {
     mark(task.done?"done":"todo",from,from);

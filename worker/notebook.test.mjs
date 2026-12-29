@@ -385,7 +385,7 @@ test("inactive formatting hides syntax without changing source and Alt-click rev
   assert.equal(editor.querySelector(".search").textContent,"Coffee shops");
   click(editor.querySelector(".heading .page"),true);
   assert.equal(editor.querySelector(".heading .page").textContent,"#Ideas");
-  assert.equal(editor.querySelector(".heading .page").closest(".cm-line").textContent,"!#Ideas");
+  assert.equal(editor.querySelector(".heading .page").closest(".cm-line").textContent,"#Ideas");
   assert.equal(window.location.hash,"");
   assert.equal(source(),text);
 });
@@ -631,4 +631,17 @@ test("public article title lookup and Amazon URL slug share the paste flow",asyn
   assert.equal(editor.querySelector(".named").textContent,"A better title: Our big story");
   click(editor.querySelector(".named"));assert.equal(opened[0][0],url);
   assert.equal(compactLabel("https://www.amazon.com/Compact-Travel-Mug/dp/B0ABCDEF12/ref=sr_1"),"Compact Travel Mug");
+});
+
+test("heading notation remains hidden at the active caret, source and navigation remain intact",t=>{
+  const text="!Heading\n!!Subheading";
+  const {editor,key,source,window}=notebook(t,text);
+  assert.equal(editor.querySelector(".subheading").textContent,"Subheading");
+  key("Home");
+  assert.equal(editor.querySelector(".subheading").textContent,"Subheading");
+  key("ArrowUp");
+  assert.equal(editor.querySelector(".heading").textContent,"Heading");
+  assert.equal(source(),text);
+  assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,7);
+  assert.equal(window.document.querySelector("#page-editor"),null);
 });

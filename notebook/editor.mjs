@@ -1,8 +1,8 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
-import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory} from "@codemirror/commands";
+import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
 import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink} from "./format.mjs";
-import {paragraphAt, removeLineRange, headingChange} from "./line-actions.mjs";
+import {headingChange} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -61,6 +61,11 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     }
     // Hide punctuation only on inactive lines. The document and undo history
     // retain it, and a caret on the line reveals the original notation.
+    if(style==="heading-syntax"){
+      const range=Decoration.replace({}).range(start,end);
+      marks.push(range);replacements.push(range);
+      return;
+    }
     if((style==="syntax" && doc.lineAt(start).from!==activeLine) || (style==="link-syntax" && !expanded(start,actions.get(start)?.end??end,true))) {
       marks.push(Decoration.replace({}).range(start,end));
       return;
@@ -141,9 +146,6 @@ export function createEditor({go,change,flash}) {
   const lineMenu=document.getElementById("line-actions");
   const lineFields=document.getElementById("line-edit-fields");
   const lineEditSelect=document.getElementById("line-edit-select");
-  const pageEditor=document.getElementById("page-editor");
-  const pageInput=pageEditor.querySelector("[name=page]");
-  let pageAction=null;
   let lineEditable=[];
   const selectionMenu=document.getElementById("selection-actions");
   let lineTarget=null;
@@ -222,18 +224,22 @@ export function createEditor({go,change,flash}) {
   function hideLineActions() {
     if(lineFields.contains(popup))closeLinkEditor();
     if(lineFields.contains(searchPopup))closeSearchEditor();
-    closePageEditor();
     lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
     lineMenu.hidden=true;lineToggle.hidden=true;lineToggle.setAttribute("aria-expanded","false");lineTarget=null;
     lineMenu.classList.remove("has-editor");
   }
   function hideSelectionActions(){selectionMenu.hidden=true;}
   function editingOverlay(){return !popup.hidden || !searchPopup.hidden || !suggestions.hidden || shortcutDialog.open;}
-  function showLineAction(line,top) {
+  function showLineAction(line) {
     if(editingOverlay() || !selectionMenu.hidden || parent.inert)return hideLineActions();
     if(!lineMenu.hidden)return;
     const rect=view.contentDOM.getBoundingClientRect();
     const size=isMobile()?32:30;
+    // Center on the first visual row, even for larger heading text.
+    const block=view.lineBlockAt(line.from);
+    const style=prefixOf(line.text).heading?.style;
+    const lineHeight=style==="heading"?28*1.45:style==="subheading"?22*1.55:view.defaultLineHeight;
+    const top=view.documentTop+block.top+(Math.min(block.height,lineHeight)-size)/2;
     if(!rect.width || top<0 || top>innerHeight-size)return hideLineActions();
     lineTarget={from:line.from,doc:view.state.doc};
     lineToggle.style.left=Math.max(0,Math.min(innerWidth-size-2,rect.left-size-3))+"px";
@@ -260,7 +266,7 @@ export function createEditor({go,change,flash}) {
       if(isMobile()){
         if(!lineMenu.hidden)return;
         let rect;try{rect=view.coordsAtPos(head);}catch{}
-        if(rect)showLineAction(view.state.doc.lineAt(head),rect.top-3);
+        if(rect)showLineAction(view.state.doc.lineAt(head));
         else hideLineActions();
       }
     }
@@ -310,66 +316,40 @@ export function createEditor({go,change,flash}) {
     positionBox(lineMenu,{left:rect.right-4,top:rect.top,bottom:rect.bottom});
   }
   function isPageAction(action){return action?.style==="link page";}
-  function canEditLineAction(action){return isPageAction(action)||canEditAction(action);}
-  function closePageEditor(){pageEditor.hidden=true;pageAction=null;}
   function pageName(value){
     return String(value).normalize("NFKD").replace(/\p{M}/gu,"").trim().replace(/[^a-z0-9_-]+/gi,"-").replace(/^[^a-z0-9]+/i,"").replace(/-+$/,"").slice(0,80);
   }
-  function showPageEditor(action){
-    closeLinkEditor();closeSearchEditor();closePageEditor();
-    pageAction={...action,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
-    pageInput.value=action.dest?.startsWith("#")?action.dest.slice(1):pageName(pageAction.original);
-    pageInput.setCustomValidity("");
-    pageEditor.hidden=false;
-  }
-  pageInput.addEventListener("input",()=>pageInput.setCustomValidity(""));
-  pageEditor.addEventListener("submit",event=>{
-    event.preventDefault();
-    if(!pageAction)return;
-    const {start,end,doc,original}=pageAction;
-    if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original){hideLineActions();flash("The note changed. Open the page form again.");return;}
-    const name=pageName(pageInput.value);
-    if(!name){pageInput.setCustomValidity("Enter a page name.");pageInput.reportValidity();return;}
-    hideLineActions();
-    view.dispatch({changes:{from:start,to:end,insert:"#"+name},selection:{anchor:start+name.length+1},userEvent:"input.complete"});
-    view.focus();
-  });
-  pageEditor.querySelector("[type=button]").addEventListener("click",()=>{hideLineActions();view.focus();});
   function showInlineAction(action){
     if(!action)return;
-    closePageEditor();
-    if(isPageAction(action))showPageEditor(action);
-    else if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
+    if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
     lineFields.hidden=false;lineMenu.classList.add("has-editor");
     positionLineMenu();
   }
   lineEditSelect.addEventListener("change",()=>showInlineAction(lineEditable[Number(lineEditSelect.value)]));
   function openLineMenu(){
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
-    const line=view.state.doc.lineAt(lineTarget.from),paragraph=paragraphAt(view.state.doc,line.from);
-    const count=paragraph.last-paragraph.first+1;
+    const line=view.state.doc.lineAt(lineTarget.from);
     const heading=prefixOf(line.text).heading?.style;
     for(const [kind,style] of [["heading","heading"],["subheading","subheading"]]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');button.setAttribute("aria-pressed",String(heading===style));
       button.title=heading===style?"Remove "+kind:kind==="heading"?"Heading":"Subheading";
     }
-    for(const el of lineMenu.querySelectorAll("[data-paragraph]"))el.hidden=count<2;
-    lineMenu.querySelector("#line-paragraph-count").textContent=count+" lines";
     lineMenu.hidden=false;lineToggle.setAttribute("aria-expanded","true");
     hide();hideSelectionActions();
-    lineEditable=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&canEditLineAction(a));
+    const lineActions=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&(isPageAction(a)||canEditAction(a)));
+    lineEditable=lineActions.filter(canEditAction);
     const body=line.text.slice(prefixOf(line.text).offset);
-    const existing=lineEditable.length>0;
+    const existing=lineActions.length>0;
     for(const kind of ["bold","italic"])lineMenu.querySelector('[data-line="'+kind+'"]').disabled=existing||!body.trim();
     for(const kind of ["link","search","page"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
-      const match=lineEditable.some(a=>kind==="page"?isPageAction(a):kind==="search"?!!a.search:!a.search&&!isPageAction(a));
+      const match=lineActions.some(a=>kind==="page"?isPageAction(a):kind==="search"?!!a.search:!a.search&&!isPageAction(a));
       button.disabled=existing&&!match;
       button.setAttribute("aria-pressed",String(match));
     }
     lineEditSelect.replaceChildren(...lineEditable.map((action,index)=>{
       const option=document.createElement("option");
-      option.value=String(index);option.textContent=action.search?action.search.name+" "+action.search.query:isPageAction(action)?action.dest:linkPair(action)?.label??"Link";
+      option.value=String(index);option.textContent=action.search?action.search.name+" "+action.search.query:linkPair(action)?.label??"Link";
       return option;
     }));
     lineEditSelect.hidden=lineEditable.length<2;
@@ -389,15 +369,27 @@ export function createEditor({go,change,flash}) {
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const doc=view.state.doc,line=doc.lineAt(lineTarget.from);
     const start=line.from+prefixOf(line.text).offset;
-    if(["link","search","page"].includes(kind)){
-      const existing=lineEditable.find(a=>kind==="page"?isPageAction(a):kind==="search"?!!a.search:!a.search&&!isPageAction(a));
+    if(kind==="page"){
+      const existing=[...view.state.field(layout).actions.values()].find(a=>isPageAction(a)&&a.start>=line.from&&a.end<=line.to);
+      hideLineActions();
+      if(existing){
+        view.focus();
+        view.dispatch({selection:{anchor:existing.start+1,head:existing.end},effects:syntaxFocus.of(true)});
+      }else{
+        const insert="#"+pageName(doc.sliceString(start,line.to));
+        view.dispatch({changes:{from:start,to:line.to,insert},selection:{anchor:start+insert.length},userEvent:"input.complete"});
+        view.focus();
+      }
+      return;
+    }
+    if(["link","search"].includes(kind)){
+      const existing=lineEditable.find(a=>kind==="search"?!!a.search:!a.search);
       const body=doc.sliceString(start,line.to);
-      const action=existing??(kind==="page"?{start,end:line.to,style:"link page"}:kind==="search"?{start,end:line.to,creating:true,search:{name:"Google",query:body.trim(),mode:"default"}}:{start,end:line.to,creating:true,pair:{label:body.trim(),value:"",href:null}});
+      const action=existing??(kind==="search"?{start,end:line.to,creating:true,search:{name:"Google",query:body.trim(),mode:"default"}}:{start,end:line.to,creating:true,pair:{label:body.trim(),value:"",href:null}});
       if(existing)lineEditSelect.value=String(lineEditable.indexOf(existing));
       // Create/edit fields are displayed in the same menu, not a second popup.
       showInlineAction(action);
-      if(kind==="page"){pageInput.focus();pageInput.select();}
-      else if(kind==="search"){queryInput.focus();queryInput.select();}
+      if(kind==="search"){queryInput.focus();queryInput.select();}
       else urlInput.focus();
       return;
     }
@@ -406,17 +398,7 @@ export function createEditor({go,change,flash}) {
     if(["heading","subheading","plain"].includes(kind)){
       applyHeading([line],kind==="heading"?1:kind==="subheading"?2:0);return;
     }
-    if(kind==="clear-page"){
-      view.dispatch({changes:{from:0,to:doc.length},selection:{anchor:0},annotations:isolateHistory.of("full"),userEvent:"delete.page"});view.focus();return;
-    }
-    const range=kind==="copy-page"?{from:0,to:doc.length}:kind.endsWith("paragraph")?paragraphAt(doc,line.from):line;
-    if(kind.startsWith("copy")){
-      if(navigator.clipboard)navigator.clipboard.writeText(doc.sliceString(range.from,range.to)).then(()=>flash("Copied"),()=>flash("Copy unavailable."));else flash("Copy unavailable.");
-    }else{
-      const removal=removeLineRange(doc,range.from,range.to);
-      view.dispatch({changes:removal,selection:{anchor:Math.min(removal.from,doc.length-(removal.to-removal.from))},annotations:isolateHistory.of("full"),userEvent:"delete.line"});
-      view.focus();
-    }
+
   });
   selectionMenu.addEventListener("click",e=>{
     const kind=e.target.closest("button")?.dataset.format;
@@ -565,7 +547,7 @@ export function createEditor({go,change,flash}) {
   function googleDefault(row){return row.name.toLowerCase()==="google"&&row.template===SEARCHES.Google;}
   function showSearchEditor(action,embedded=false){
     if(!action?.search)return;
-    hide();hideSuggestions();if(!embedded)hideLineActions();closeLinkEditor();closePageEditor();
+    hide();hideSuggestions();if(!embedded)hideLineActions();closeLinkEditor();
     if(embedded)lineFields.append(searchPopup);else restoreStandalone(searchPopup);
     const rows=getShortcuts(),google=rows.find(googleDefault);
     const options=[{value:DEFAULT_GOOGLE,label:rows.some(row=>row.name.toLowerCase()==="google"&&!googleDefault(row))?"Google (default)":"Google"},...rows.filter(row=>!googleDefault(row)).map(row=>({value:row.name,label:row.name}))];
@@ -626,7 +608,7 @@ export function createEditor({go,change,flash}) {
   function showLinkEditor(action,embedded=false) {
     const pair=linkPair(action);
     if(!pair)return;
-    hide(); hideSuggestions();if(!embedded)hideLineActions();hideSelectionActions();closeSearchEditor();closePageEditor();
+    hide(); hideSuggestions();if(!embedded)hideLineActions();hideSelectionActions();closeSearchEditor();
     if(embedded)lineFields.append(popup);else restoreStandalone(popup);
     popupAction={...action,pair,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
     const isURL=action.creating||!!pair.href;
@@ -880,8 +862,8 @@ export function createEditor({go,change,flash}) {
     if(!isMobile() && lineMenu.hidden && !lineToggle.contains(event.target)){
       const row=rowAt(event);
       if(row){
-        const line=view.state.doc.lineAt(row.start),top=view.documentTop+row.block.top;
-        showLineAction(line,top);
+        const line=view.state.doc.lineAt(row.start);
+        showLineAction(line);
       }else hideLineActions();
     }
   });
@@ -906,12 +888,14 @@ export function createEditor({go,change,flash}) {
     const action=down.action&&leadingLink(view.state.doc.lineAt(down.start));
     if(action){
       hideSelectionActions();
-      const line=view.state.doc.lineAt(down.start),block=view.lineBlockAt(line.from);
-      showLineAction(line,view.documentTop+block.top);openLineMenu();return;
+      const line=view.state.doc.lineAt(down.start);
+      showLineAction(line);openLineMenu();return;
     }
-    view.dispatch({selection:{anchor:down.start},effects:syntaxFocus.of(true),scrollIntoView:true});
+    const line=view.state.doc.lineAt(down.start),heading=prefixOf(line.text).heading;
+    const anchor=heading?line.from+heading.end:down.start;
+    view.dispatch({selection:{anchor},effects:syntaxFocus.of(true),scrollIntoView:true});
     view.focus();
-    view.dispatch({selection:{anchor:down.start},scrollIntoView:true});
+    view.dispatch({selection:{anchor},scrollIntoView:true});
   });
   main.addEventListener("click",event=>{if(marginStart(event)!==null)event.preventDefault();});
   parent.addEventListener("focusout",()=>{hide();hideSuggestions();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
