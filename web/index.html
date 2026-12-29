@@ -35,6 +35,10 @@
   #editor .done .item { text-decoration:line-through; }
   #editor .done .named { text-decoration:underline line-through; }
   #editor ::selection { background:var(--selection); }
+  #link-edit-hint { position:fixed; z-index:3; width:24px; height:24px; color:var(--ink); opacity:.65; display:grid; place-items:center; pointer-events:none; }
+  #link-edit-hint[hidden] { display:none; }
+  main.link-edit-margin, main.link-edit-margin #editor .cm-content, main.link-edit-margin #editor .cm-line { cursor:pointer; }
+  main.link-edit-margin #link-edit-hint { opacity:1; }
   #preview { position:fixed; z-index:2; pointer-events:none; max-width:min(440px,calc(100vw - 24px)); max-height:35vh; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--ink); color:var(--paper); font:13px/1.5 system-ui; padding:7px 11px; border-radius:7px; }
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
   #status:empty { display:none; }
@@ -83,6 +87,7 @@
 <main>
   <div id="editor"></div>
   <div id="preview" hidden></div>
+  <div id="link-edit-hint" aria-hidden="true" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5M4 20l4.5-1 12-12a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0l-12 12L4 20Z"/></svg></div>
   <div id="suggestions" role="listbox" aria-label="Search destinations" hidden></div>
   <form id="link-editor" aria-label="Link" hidden>
     <label for="link-label">Label</label><input id="link-label" name="label" required>

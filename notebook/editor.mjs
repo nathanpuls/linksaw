@@ -339,7 +339,7 @@ export function createEditor({go,change,flash}) {
   function showLinkEditor(action) {
     const pair=linkPair(action);
     if(!pair)return;
-    hide(); hideSuggestions();
+    hide(); hideSuggestions();hideEditHint();
     popupAction={...action,pair,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
     const isURL=action.creating||!!pair.href;
     labelInput.required=!action.creating;
@@ -524,14 +524,15 @@ export function createEditor({go,change,flash}) {
   // On other lines it places the caret at the true source start.
   const main=parent.closest("main");
   let marginPointer=null;
+  const linkEditHint=document.getElementById("link-edit-hint");
+  function hideEditHint(){linkEditHint.hidden=true;main.classList.remove("link-edit-margin");}
   function leadingLink(line){
     const start=line.from+prefixOf(line.text).offset;
     const action=view.state.field(layout).actions.get(start);
     return action&&action.end===line.to&&linkPair(action)?action:null;
   }
-  function marginStart(event){
-    if(!view || parent.inert || event.button!==0 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey)return null;
-    if(popup.contains(event.target)||suggestions.contains(event.target)||shortcutDialog.contains(event.target))return null;
+  function rowAt(event){
+    if(!view || parent.inert || popup.contains(event.target)||suggestions.contains(event.target)||shortcutDialog.contains(event.target))return null;
     const rect=view.contentDOM.getBoundingClientRect();
     if(event.clientY<rect.top || event.clientY>rect.bottom)return null;
     const y=event.clientY-view.documentTop;
@@ -541,9 +542,27 @@ export function createEditor({go,change,flash}) {
     const action=leadingLink(line);
     const label=action&&parent.querySelector('[data-start="'+action.start+'"]');
     const leftEdge=label?Math.max(rect.left,label.getBoundingClientRect().left):rect.left;
-    if(event.clientX>=leftEdge)return null;
-    return {start:line.from,action};
+    return {start:line.from,action,label,leftEdge,block};
   }
+  function marginStart(event){
+    if(event.button!==0 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey)return null;
+    const row=rowAt(event);
+    return row&&event.clientX<row.leftEdge?row:null;
+  }
+  main.addEventListener("pointermove",event=>{
+    if(isMobile()||!popup.hidden)return hideEditHint();
+    const row=rowAt(event);
+    if(!row?.action)return hideEditHint();
+    const rect=row.label?.getBoundingClientRect();
+    const top=rect?rect.top+(rect.height-24)/2:view.documentTop+(row.block.top+row.block.bottom-24)/2;
+    linkEditHint.style.left=Math.max(0,row.leftEdge-30)+"px";
+    linkEditHint.style.top=top+"px";
+    linkEditHint.hidden=false;
+    main.classList.toggle("link-edit-margin",event.clientX<row.leftEdge);
+  });
+  main.addEventListener("pointerleave",hideEditHint);
+  window.addEventListener("scroll",hideEditHint,true);
+  window.addEventListener("blur",hideEditHint);
   main.addEventListener("pointerdown",event=>{
     const target=marginStart(event);
     if(!target)return;
@@ -567,7 +586,7 @@ export function createEditor({go,change,flash}) {
   parent.addEventListener("focusout",()=>{hide();hideSuggestions();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
   return {
     show(name,text) {
-      hide(); hideSuggestions(); closeLinkEditor();
+      hide(); hideSuggestions(); hideEditHint(); closeLinkEditor();
       parent.inert = false;
       const previous = pages.get(name);
       const state = previous?.doc.toString()===text ? previous : stateFor(name,text);
