@@ -157,24 +157,16 @@ export function createEditor({go,change,flash}) {
     return true;
   }
   function enter({state}) {
-    if(suggestion && !isMobile()) return chooseSuggestion();
-    const pos = state.selection.main;
-    const line = state.doc.lineAt(pos.head);
-    const data = state.field(layout);
-    const mobile = isMobile();
-    if (!mobile && data.revising && finish()) return true;
-    if (line.from === data.editing && linePair(line.text) && (pos.empty || (mobile && data.revising))) {
+    const pos=state.selection.main;
+    const line=state.doc.lineAt(pos.head);
+    const data=state.field(layout);
+    if(line.from===data.editing && linePair(line.text) && (pos.empty||data.revising)) {
       view.dispatch({changes:{from:line.to,insert:"\n"},selection:{anchor:line.to+1},
         effects:edit.of(-1),userEvent:"input.complete",scrollIntoView:true});
       return true;
     }
-    // Touch keyboards use Return for writing, not link activation.
-    if (mobile || !pos.empty || pos.head !== line.to) return false;
-    const action = data.actions.get(line.from+line.text.length-line.text.trimStart().length);
-    if (action && (action.style==="link search" || (action.style==="link page" && line.text.trim()===action.dest))) {
-      activate(action);
-      return true;
-    }
+    // Ordinary Return is always a writing action, never navigation or autocomplete.
+    hideSuggestions();
     return false;
   }
   function currentAction() {

@@ -48,6 +48,8 @@ test("slash searches send only the activated line and hashes open local notes", 
   const {opened,editor,key,click,window} = notebook(t,"private note\n#news\n/C++ & café #1");
   assert.equal(opened.length,0);
   key("Enter");
+  assert.equal(opened.length,0);
+  click(editor.querySelector(".search"));
   assert.equal(opened.length,1);
   const [href,target,flags] = opened[0];
   const url = new URL(href);
@@ -87,7 +89,7 @@ test("named values preview, activate and reveal without losing source", t=>{
   assert(editor.textContent.includes(url));
   key("Enter");
   assert.equal(editor.querySelectorAll(".named").length,2);
-  assert.equal(source(),text);
+  assert.equal(source(),text.replace("\n","\n\n"));
 });
 
 test("mobile Return writes a newline instead of activating a search or page", t=>{
@@ -196,4 +198,14 @@ test("checked task source is hidden rather than wrapped inside its checkbox",t=>
   assert.equal(window.getComputedStyle(task.querySelector(".task-source")).display,"none");
   assert.equal(window.getComputedStyle(task).whiteSpace,"nowrap");
   assert.equal(source(),"- [x] Keep this on one line");
+});
+
+test("desktop Return also inserts a new line after hashtags and searches",t=>{
+  for(const text of ["#news","@Google flowers","/flowers","@Go","https://example.com/"]) {
+    const {key,source,opened,window}=notebook(t,text);
+    key("Enter");
+    assert.equal(source(),text+"\n",text);
+    assert.equal(opened.length,0);
+    assert.equal(window.location.hash,"");
+  }
 });

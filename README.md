@@ -85,5 +85,5 @@ Use one entry per line, with no spaces around the first equals sign. For example
 
 - Type `- ` at the beginning of a line to create a checkbox; tap to toggle it. Existing Markdown tasks still work.
 - Headings, tasks, named links, and inline text formatting can combine. For example, `# #ideas` creates a heading linked to a page and `# Maps=https://maps.google.com` creates a heading linked to the web.
-- Paste a web URL on an empty line to get a compact domain label. The full address stays in the source. Long raw URLs within prose also display compactly. Option-click on desktop or press and hold on a phone to edit; tap to open. Return on mobile inserts a newline.
+- Paste a web URL on an empty line to get a compact domain label. The full address stays in the source. Long raw URLs within prose also display compactly. Option-click on desktop or press and hold on a phone to edit; tap to open. Return inserts a newline on both desktop and mobile. Use Tab or tap to select an autocomplete suggestion, and click a link to open it.
 - Type `@` at the beginning of a line to choose a search engine, then enter the query. Tap the command to run it. Edit `notebook/searches.mjs` to add more destinations; `$` in the URL template is replaced by the encoded query. No search runs merely because you type. Existing slash searches remain compatible.

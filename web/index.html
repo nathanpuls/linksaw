@@ -8,9 +8,9 @@
 <title>Linksaw</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22/%3E">
 <style>
-  :root { color-scheme: light dark; --paper:#fafaf9; --ink:#262626; --link:#000; --internal:#466d67; --selection:#9cbcea66; }
+  :root { color-scheme: light dark; --paper:#fafaf9; --ink:#262626; --link:#000; --internal:#466d67; --selection:#9cbcea66; --task-blue:#2563eb; }
   @media(prefers-color-scheme:dark) {
-    :root { --paper:#171716; --ink:#e7e7e4; --link:#fff; --internal:#a3c9bc; --selection:#648bc766; }
+    :root { --paper:#171716; --ink:#e7e7e4; --link:#fff; --internal:#a3c9bc; --selection:#648bc766; --task-blue:#3b82f6; }
   }
   * { box-sizing:border-box; }
   html { min-height:100%; background:var(--paper); }
@@ -30,9 +30,10 @@
   #editor .named { -webkit-touch-callout:none; }
   #editor .bullet::after, #editor .task::after { content:""; position:absolute; top:50%; transform:translateY(-50%); background:var(--internal); }
   #editor .bullet::after { left:0; width:6px; height:6px; border-radius:50%; }
-  #editor .task::after { left:1px; width:16px; height:16px; border:1.5px solid var(--internal); border-radius:4px; background:var(--paper); box-sizing:border-box; }
-  #editor .done .task::after { content:"✓"; font:bold 13px/16px system-ui; text-align:center; background:var(--internal); color:var(--paper); }
+  #editor .task::after { left:1px; width:16px; height:16px; border:1.5px solid var(--task-blue); border-radius:4px; background:var(--paper); box-sizing:border-box; }
+  #editor .done .task::after { content:""; border-color:var(--task-blue); background:var(--task-blue) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 12 12%27%3E%3Cpath d=%27M2.5 6.1l2.3 2.3 4.7-5%27 fill=%27none%27 stroke=%27white%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E") center/11px 11px no-repeat; }
   #editor .done .item { opacity:.63; text-decoration:line-through; }
+  #editor .done .named { opacity:.63; text-decoration:underline line-through; }
   #editor ::selection { background:var(--selection); }
   #preview { position:fixed; z-index:2; pointer-events:none; max-width:min(440px,90vw); max-height:35vh; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--ink); color:var(--paper); font:13px/1.5 system-ui; padding:7px 11px; border-radius:7px; }
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
