@@ -209,3 +209,18 @@ test("desktop Return also inserts a new line after hashtags and searches",t=>{
     assert.equal(window.location.hash,"");
   }
 });
+
+test("search suggestions disappear when activating a completed search or leaving the tab", t=>{
+  const {editor,key,click,window,opened}=notebook(t,"@Amazon wallet\n@");
+  key("ArrowLeft");
+  key("ArrowRight");
+  const suggestions=window.document.querySelector("#suggestions");
+  assert.equal(suggestions.hidden,false);
+  window.dispatchEvent(new window.Event("blur"));
+  assert.equal(suggestions.hidden,true);
+  key("ArrowLeft"); key("ArrowRight");
+  assert.equal(suggestions.hidden,false);
+  click(editor.querySelector(".search"));
+  assert.equal(suggestions.hidden,true);
+  assert.equal(opened[0][0],"https://www.amazon.com/s?k=wallet");
+});

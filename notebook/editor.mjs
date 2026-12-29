@@ -131,7 +131,7 @@ export function createEditor({go,change,flash}) {
     });
   }
   function activate(action) {
-    hide();
+    hide(); hideSuggestions();
     const {pair,dest,start} = action;
     if (pair) {
       if (pair.href) window.open(pair.href,"_blank","noopener,noreferrer");
@@ -183,9 +183,10 @@ export function createEditor({go,change,flash}) {
   }
   function hideSuggestions() { suggestion=null; selected=0; suggestions.hidden=true; }
   function renderSuggestions(v) {
-    if(!v.hasFocus && !isMobile()) return hideSuggestions();
+    if(document.hidden || (!v.hasFocus && !isMobile())) return hideSuggestions();
     const {head,empty}=v.state.selection.main;
     const line=v.state.doc.lineAt(head);
+    if(head!==line.to) return hideSuggestions();
     const match=empty && /^\s*@([a-z0-9_-]*)$/i.exec(line.text.slice(prefixOf(line.text).offset,head-line.from));
     if(!match) return hideSuggestions();
     const term=match[1].toLowerCase();
@@ -324,7 +325,8 @@ export function createEditor({go,change,flash}) {
   });
   parent.addEventListener("pointerleave",hide);
   window.addEventListener("scroll",hide,true);
-  window.addEventListener("blur",hide);
+  window.addEventListener("blur",()=>{hide();hideSuggestions();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){hide();hideSuggestions();}});
   // Clicking a collapsed label must not put the native caret inside the widget.
   parent.addEventListener("mousedown",event=>{
     if (event.button === 0 && actionAt(event.target)?.pair) event.preventDefault();
@@ -355,7 +357,7 @@ export function createEditor({go,change,flash}) {
     }
     if (down.action.pair || view.state.selection.main.empty) activate(down.action);
   });
-  parent.addEventListener("focusout",()=>{hide();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
+  parent.addEventListener("focusout",()=>{hide();hideSuggestions();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
   return {
     show(name,text) {
       hide(); hideSuggestions(); closeLinkEditor();
