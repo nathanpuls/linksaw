@@ -61,8 +61,24 @@
   #preview { position:fixed; z-index:2; pointer-events:none; max-width:min(440px,calc(100vw - 24px)); max-height:35vh; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--ink); color:var(--paper); font:13px/1.5 system-ui; padding:7px 11px; border-radius:7px; }
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
   #status:empty { display:none; }
-  #suggestions,#link-editor,#search-editor { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
-  #suggestions[hidden],#link-editor[hidden],#search-editor[hidden] { display:none; }
+  #suggestions,#link-editor,#search-editor,#line-actions,#selection-actions { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
+  #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden],#line-actions-toggle[hidden] { display:none; }
+  #line-actions-toggle { position:fixed; z-index:4; width:30px; height:30px; display:grid; place-items:center; background:var(--paper); color:var(--ink); border:0; border-radius:7px; padding:0; cursor:pointer; }
+  #line-actions-toggle:hover,#line-actions-toggle[aria-expanded=true] { background:var(--selection); }
+  #line-actions { width:min(200px,calc(100vw - 16px)); padding:5px; }
+  #line-actions button { display:block; width:100%; text-align:left; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+  #line-actions button:hover,#line-actions button:focus-visible { background:var(--selection); }
+  #line-actions hr { border:0; border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent); margin:4px 5px; }
+  #line-actions button[hidden],#line-actions [hidden] { display:none; }
+  #line-actions [data-line=delete-line],#line-actions [data-line=delete-paragraph] { color:inherit; }
+  #selection-actions { display:flex; flex-wrap:wrap; gap:2px; padding:4px; }
+  #selection-actions button { border:0; background:transparent; color:inherit; border-radius:6px; font:inherit; padding:7px 9px; cursor:pointer; white-space:nowrap; }
+  #selection-actions button:hover,#selection-actions button:focus-visible { background:var(--selection); }
+  @media(pointer:coarse) {
+    main { padding-right:max(37px,5vw); }
+    #line-actions-toggle { width:32px;height:32px; }
+    #selection-actions button { padding:8px; }
+  }
   #suggestions button { display:block; width:100%; text-align:left; padding:9px 16px; border:0; border-radius:8px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
   #suggestions button[aria-selected=true] { background:var(--selection); }
   #suggestions .edit-shortcuts { border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent); border-radius:4px; margin-top:3px; font-size:13px; }
@@ -111,6 +127,25 @@
   <div id="editor"></div>
   <div id="preview" hidden></div>
   <div id="link-edit-hint" aria-hidden="true" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5M4 20l4.5-1 12-12a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0l-12 12L4 20Z"/></svg></div>
+  <button id="line-actions-toggle" type="button" aria-label="Line actions" aria-controls="line-actions" aria-expanded="false" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+  <div id="line-actions" role="group" aria-label="Line actions" hidden>
+    <button type="button" data-line="heading">Heading</button>
+    <button type="button" data-line="subheading">Subheading</button>
+    <button type="button" data-line="plain" hidden>Remove heading</button>
+    <hr>
+    <button type="button" data-line="copy-line">Copy line</button>
+    <button type="button" data-line="delete-line">Delete line</button>
+    <hr data-paragraph>
+    <button type="button" data-line="copy-paragraph" data-paragraph>Copy paragraph</button>
+    <button type="button" data-line="delete-paragraph" data-paragraph>Delete paragraph</button>
+  </div>
+  <div id="selection-actions" role="group" aria-label="Format selection" hidden>
+    <button type="button" data-format="bold" style="font-weight:700">Bold</button>
+    <button type="button" data-format="italic" style="font-style:italic">Italic</button>
+    <button type="button" data-format="heading">Heading</button>
+    <button type="button" data-format="subheading">Subheading</button>
+    <button type="button" data-format="link">Link</button>
+  </div>
   <div id="suggestions" role="listbox" aria-label="Search destinations" hidden></div>
   <form id="link-editor" aria-label="Link" hidden>
     <label for="link-label">Label</label><input id="link-label" name="label" required>
