@@ -224,3 +224,19 @@ test("search suggestions disappear when activating a completed search or leaving
   assert.equal(suggestions.hidden,true);
   assert.equal(opened[0][0],"https://www.amazon.com/s?k=wallet");
 });
+
+test("Return chooses an explicitly highlighted suggestion, otherwise inserts a newline",t=>{
+  const first=notebook(t,"@");
+  first.key("ArrowLeft");first.key("ArrowRight");
+  assert.equal(first.window.document.querySelector("[aria-selected=true]"),null);
+  first.key("Enter");
+  assert.equal(first.source(),"@\n");
+  const second=notebook(t,"@");
+  second.key("ArrowLeft");second.key("ArrowRight");
+  second.key("ArrowDown");second.key("ArrowDown");second.key("ArrowDown");
+  assert.equal(second.window.document.querySelector("[aria-selected=true]").textContent,"@YouTube");
+  second.key("Enter");
+  assert.equal(second.source(),"@YouTube ");
+  assert.equal(second.opened.length,0);
+  assert.equal(second.window.document.querySelector("#suggestions").hidden,true);
+});

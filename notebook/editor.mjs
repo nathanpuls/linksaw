@@ -114,7 +114,7 @@ export function createEditor({go,change,flash}) {
   const popup=document.querySelector("#link-editor");
   const labelInput=popup.querySelector("[name=label]");
   const urlInput=popup.querySelector("[name=url]");
-  let view, pointer, hovered, holdTimer, held=false, popupAction=null, suggestion=null, selected=0;
+  let view, pointer, hovered, holdTimer, held=false, popupAction=null, suggestion=null, selected=-1;
   function hide() { preview.hidden = true; hovered = null; }
   function actionAt(target) {
     const node = target?.closest?.("[data-start]");
@@ -157,6 +157,7 @@ export function createEditor({go,change,flash}) {
     return true;
   }
   function enter({state}) {
+    if(suggestion && selected>=0) return chooseSuggestion();
     const pos=state.selection.main;
     const line=state.doc.lineAt(pos.head);
     const data=state.field(layout);
@@ -165,7 +166,7 @@ export function createEditor({go,change,flash}) {
         effects:edit.of(-1),userEvent:"input.complete",scrollIntoView:true});
       return true;
     }
-    // Ordinary Return is always a writing action, never navigation or autocomplete.
+    // Without an explicitly selected suggestion, Return is a writing action, never navigation.
     hideSuggestions();
     return false;
   }
@@ -181,7 +182,7 @@ export function createEditor({go,change,flash}) {
     box.style.left=Math.max(8,Math.min(rect.left,innerWidth-w-8))+"px";
     box.style.top=Math.max(8,rect.bottom+h+8<height?rect.bottom+6:rect.top-h-6)+"px";
   }
-  function hideSuggestions() { suggestion=null; selected=0; suggestions.hidden=true; }
+  function hideSuggestions() { suggestion=null; selected=-1; suggestions.hidden=true; }
   function renderSuggestions(v) {
     if(document.hidden || (!v.hasFocus && !isMobile())) return hideSuggestions();
     const {head,empty}=v.state.selection.main;
@@ -193,7 +194,7 @@ export function createEditor({go,change,flash}) {
     const names=Object.keys(SEARCHES).filter(name=>name.toLowerCase().startsWith(term));
     if(!names.length) return hideSuggestions();
     const start=head-match[1].length-1;
-    if(!suggestion || suggestion.start!==start || suggestion.head!==head) selected=0;
+    if(!suggestion || suggestion.start!==start || suggestion.head!==head) selected=-1;
     suggestion={start,head,names};
     selected=Math.min(selected,names.length-1);
     suggestions.replaceChildren(...names.map((name,i)=>{
@@ -210,7 +211,7 @@ export function createEditor({go,change,flash}) {
     try { rect=v.coordsAtPos(head); } catch {}
     positionBox(suggestions,rect);
   }
-  function chooseSuggestion(i=selected) {
+  function chooseSuggestion(i=Math.max(0,selected)) {
     if(!suggestion) return false;
     const {start,head,names}=suggestion, insert="@"+names[i]+" ";
     hideSuggestions();
@@ -220,7 +221,7 @@ export function createEditor({go,change,flash}) {
   }
   function stepSuggestion(delta) {
     if(!suggestion) return false;
-    selected=(selected+delta+suggestion.names.length)%suggestion.names.length;
+    selected=selected<0?(delta>0?0:suggestion.names.length-1):(selected+delta+suggestion.names.length)%suggestion.names.length;
     renderSuggestions(view); return true;
   }
   function linkPair(action) {
