@@ -141,6 +141,9 @@ export function createEditor({go,change,flash}) {
   const lineMenu=document.getElementById("line-actions");
   const lineFields=document.getElementById("line-edit-fields");
   const lineEditSelect=document.getElementById("line-edit-select");
+  const pageEditor=document.getElementById("page-editor");
+  const pageInput=pageEditor.querySelector("[name=page]");
+  let pageAction=null;
   let lineEditable=[];
   const selectionMenu=document.getElementById("selection-actions");
   let lineTarget=null;
@@ -219,6 +222,7 @@ export function createEditor({go,change,flash}) {
   function hideLineActions() {
     if(lineFields.contains(popup))closeLinkEditor();
     if(lineFields.contains(searchPopup))closeSearchEditor();
+    closePageEditor();
     lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
     lineMenu.hidden=true;lineToggle.hidden=true;lineToggle.setAttribute("aria-expanded","false");lineTarget=null;
     lineMenu.classList.remove("has-editor");
@@ -266,16 +270,16 @@ export function createEditor({go,change,flash}) {
     view.dispatch({changes,userEvent:"input.format"});
     view.focus();
   }
-  function selectionLines(){
-    const doc=view.state.doc,{from,to}=view.state.selection.main;
+  function selectionLines(range=view.state.selection.main){
+    const doc=view.state.doc,{from,to}=range;
     const first=doc.lineAt(from).number,last=doc.lineAt(Math.max(from,to-1)).number;
     return Array.from({length:last-first+1},(_,i)=>doc.line(first+i)).filter(line=>line.text.trim());
   }
-  function formatSelection(kind) {
+  function formatSelection(kind,range=view.state.selection.main) {
     if(kind==="heading"||kind==="subheading"){applyHeading(selectionLines(),kind==="heading"?1:2);return;}
     if(kind==="link"){hideSelectionActions();createOrEditLink();return;}
-    const {from,to,empty}=view.state.selection.main;
-    if(empty)return;
+    const {from,to,empty}=range;
+    if(empty||from===to)return;
     const doc=view.state.doc,marker=kind==="bold"?"**":"*";
     const actions=[...view.state.field(layout).actions.values()];
     // Do not insert emphasis characters inside an atomic link or task marker.
@@ -283,7 +287,7 @@ export function createEditor({go,change,flash}) {
       flash("Select plain text to format it.");return;
     }
     const changes=[];
-    for(const line of selectionLines()){
+    for(const line of selectionLines(range)){
       let a=Math.max(from,line.from+prefixOf(line.text).offset),b=Math.min(to,line.to);
       while(a<b && /\s/.test(doc.sliceString(a,a+1)))a++;
       while(b>a && /\s/.test(doc.sliceString(b-1,b)))b--;
@@ -305,9 +309,37 @@ export function createEditor({go,change,flash}) {
     lineMenu.style.maxHeight=Math.max(100,height-16)+"px";
     positionBox(lineMenu,{left:rect.right-4,top:rect.top,bottom:rect.bottom});
   }
+  function isPageAction(action){return action?.style==="link page";}
+  function canEditLineAction(action){return isPageAction(action)||canEditAction(action);}
+  function closePageEditor(){pageEditor.hidden=true;pageAction=null;}
+  function pageName(value){
+    return String(value).normalize("NFKD").replace(/\p{M}/gu,"").trim().replace(/[^a-z0-9_-]+/gi,"-").replace(/^[^a-z0-9]+/i,"").replace(/-+$/,"").slice(0,80);
+  }
+  function showPageEditor(action){
+    closeLinkEditor();closeSearchEditor();closePageEditor();
+    pageAction={...action,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
+    pageInput.value=action.dest?.startsWith("#")?action.dest.slice(1):pageName(pageAction.original);
+    pageInput.setCustomValidity("");
+    pageEditor.hidden=false;
+  }
+  pageInput.addEventListener("input",()=>pageInput.setCustomValidity(""));
+  pageEditor.addEventListener("submit",event=>{
+    event.preventDefault();
+    if(!pageAction)return;
+    const {start,end,doc,original}=pageAction;
+    if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original){hideLineActions();flash("The note changed. Open the page form again.");return;}
+    const name=pageName(pageInput.value);
+    if(!name){pageInput.setCustomValidity("Enter a page name.");pageInput.reportValidity();return;}
+    hideLineActions();
+    view.dispatch({changes:{from:start,to:end,insert:"#"+name},selection:{anchor:start+name.length+1},userEvent:"input.complete"});
+    view.focus();
+  });
+  pageEditor.querySelector("[type=button]").addEventListener("click",()=>{hideLineActions();view.focus();});
   function showInlineAction(action){
     if(!action)return;
-    if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
+    closePageEditor();
+    if(isPageAction(action))showPageEditor(action);
+    else if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
     lineFields.hidden=false;lineMenu.classList.add("has-editor");
     positionLineMenu();
   }
@@ -316,15 +348,28 @@ export function createEditor({go,change,flash}) {
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const line=view.state.doc.lineAt(lineTarget.from),paragraph=paragraphAt(view.state.doc,line.from);
     const count=paragraph.last-paragraph.first+1;
-    lineMenu.querySelector('[data-line="plain"]').hidden=!prefixOf(line.text).heading;
+    const heading=prefixOf(line.text).heading?.style;
+    for(const [kind,style] of [["heading","heading"],["subheading","subheading"]]){
+      const button=lineMenu.querySelector('[data-line="'+kind+'"]');button.setAttribute("aria-pressed",String(heading===style));
+      button.title=heading===style?"Remove "+kind:kind==="heading"?"Heading":"Subheading";
+    }
     for(const el of lineMenu.querySelectorAll("[data-paragraph]"))el.hidden=count<2;
     lineMenu.querySelector("#line-paragraph-count").textContent=count+" lines";
     lineMenu.hidden=false;lineToggle.setAttribute("aria-expanded","true");
     hide();hideSelectionActions();
-    lineEditable=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&canEditAction(a));
+    lineEditable=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&canEditLineAction(a));
+    const body=line.text.slice(prefixOf(line.text).offset);
+    const existing=lineEditable.length>0;
+    for(const kind of ["bold","italic"])lineMenu.querySelector('[data-line="'+kind+'"]').disabled=existing||!body.trim();
+    for(const kind of ["link","search","page"]){
+      const button=lineMenu.querySelector('[data-line="'+kind+'"]');
+      const match=lineEditable.some(a=>kind==="page"?isPageAction(a):kind==="search"?!!a.search:!a.search&&!isPageAction(a));
+      button.disabled=existing&&!match;
+      button.setAttribute("aria-pressed",String(match));
+    }
     lineEditSelect.replaceChildren(...lineEditable.map((action,index)=>{
       const option=document.createElement("option");
-      option.value=String(index);option.textContent=action.search?action.search.name+" "+action.search.query:linkPair(action)?.label??"Link";
+      option.value=String(index);option.textContent=action.search?action.search.name+" "+action.search.query:isPageAction(action)?action.dest:linkPair(action)?.label??"Link";
       return option;
     }));
     lineEditSelect.hidden=lineEditable.length<2;
@@ -343,7 +388,21 @@ export function createEditor({go,change,flash}) {
     if(!kind)return;
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const doc=view.state.doc,line=doc.lineAt(lineTarget.from);
+    const start=line.from+prefixOf(line.text).offset;
+    if(["link","search","page"].includes(kind)){
+      const existing=lineEditable.find(a=>kind==="page"?isPageAction(a):kind==="search"?!!a.search:!a.search&&!isPageAction(a));
+      const body=doc.sliceString(start,line.to);
+      const action=existing??(kind==="page"?{start,end:line.to,style:"link page"}:kind==="search"?{start,end:line.to,creating:true,search:{name:"Google",query:body.trim(),mode:"default"}}:{start,end:line.to,creating:true,pair:{label:body.trim(),value:"",href:null}});
+      if(existing)lineEditSelect.value=String(lineEditable.indexOf(existing));
+      // Create/edit fields are displayed in the same menu, not a second popup.
+      showInlineAction(action);
+      if(kind==="page"){pageInput.focus();pageInput.select();}
+      else if(kind==="search"){queryInput.focus();queryInput.select();}
+      else urlInput.focus();
+      return;
+    }
     hideLineActions();
+    if(kind==="bold"||kind==="italic"){formatSelection(kind,{from:start,to:line.to,empty:start===line.to});return;}
     if(["heading","subheading","plain"].includes(kind)){
       applyHeading([line],kind==="heading"?1:kind==="subheading"?2:0);return;
     }
@@ -506,7 +565,7 @@ export function createEditor({go,change,flash}) {
   function googleDefault(row){return row.name.toLowerCase()==="google"&&row.template===SEARCHES.Google;}
   function showSearchEditor(action,embedded=false){
     if(!action?.search)return;
-    hide();hideSuggestions();if(!embedded)hideLineActions();closeLinkEditor();
+    hide();hideSuggestions();if(!embedded)hideLineActions();closeLinkEditor();closePageEditor();
     if(embedded)lineFields.append(searchPopup);else restoreStandalone(searchPopup);
     const rows=getShortcuts(),google=rows.find(googleDefault);
     const options=[{value:DEFAULT_GOOGLE,label:rows.some(row=>row.name.toLowerCase()==="google"&&!googleDefault(row))?"Google (default)":"Google"},...rows.filter(row=>!googleDefault(row)).map(row=>({value:row.name,label:row.name}))];
@@ -530,7 +589,7 @@ export function createEditor({go,change,flash}) {
     if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original){closeEditingForm(searchPopup);flash("The note changed. Open the search form again.");return;}
     const query=queryInput.value.trim(),value=destinationInput.value,rows=getShortcuts();
     let insert;
-    if(value===selected&&query===search.query){closeEditingForm(searchPopup);view.focus();return;}
+    if(!searchAction.creating&&value===selected&&query===search.query){closeEditingForm(searchPopup);view.focus();return;}
     const alias=value===DEFAULT_GOOGLE?rows.find(googleDefault)?.name:rows.find(row=>row.name===value)?.name;
     if(value!==DEFAULT_GOOGLE&&!alias){closeEditingForm(searchPopup);flash("That shortcut changed. Open the search form again.");return;}
     const sameInherited=search.mode==="inherited"&&value===selected&&query&&!/^[@/#]/.test(query)&&!webAddress(query)&&!linePair(query);
@@ -567,7 +626,7 @@ export function createEditor({go,change,flash}) {
   function showLinkEditor(action,embedded=false) {
     const pair=linkPair(action);
     if(!pair)return;
-    hide(); hideSuggestions();if(!embedded)hideLineActions();hideSelectionActions();closeSearchEditor();
+    hide(); hideSuggestions();if(!embedded)hideLineActions();hideSelectionActions();closeSearchEditor();closePageEditor();
     if(embedded)lineFields.append(popup);else restoreStandalone(popup);
     popupAction={...action,pair,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
     const isURL=action.creating||!!pair.href;

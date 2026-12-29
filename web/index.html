@@ -58,7 +58,7 @@
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
   #status:empty { display:none; }
   #suggestions,#link-editor,#search-editor,#line-actions,#selection-actions { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
-  #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden],#line-actions-toggle[hidden] { display:none; }
+  #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#page-editor[hidden],#line-actions[hidden],#selection-actions[hidden],#line-actions-toggle[hidden] { display:none; }
   #line-actions-toggle { position:fixed; z-index:4; width:30px; height:30px; display:grid; place-items:center; background:transparent; color:var(--ink); border:0; padding:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
   #line-actions-toggle svg { opacity:.65; }
   #line-actions-toggle:hover svg,#line-actions-toggle[aria-expanded=true] svg { opacity:1; }
@@ -66,22 +66,28 @@
   #line-actions { width:min(254px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:10px; display:grid; gap:10px; }
   #line-actions.has-editor { width:min(520px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr) minmax(220px,238px); align-items:start; }
   #line-actions #line-edit-fields { min-width:0; border-right:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding-right:10px; }
-  #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; gap:4px; }
-  #line-actions #link-editor button,#line-actions #search-editor button { width:auto; text-align:center; padding:6px 10px; }
+  #line-actions #link-editor,#line-actions #search-editor,#line-actions #page-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; gap:4px; }
+  #line-actions #link-editor button,#line-actions #search-editor button,#line-actions #page-editor button { width:auto; text-align:center; padding:6px 10px; }
   #line-actions #line-edit-select { width:100%; margin:0 0 7px; font:14px system-ui; color:var(--ink); background:var(--paper); border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; }
   #line-action-buttons { display:grid; gap:5px; min-width:0; }
-  .line-format-actions { display:grid; grid-template-columns:1fr 1fr; gap:3px; padding-bottom:5px; border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent); }
-  .line-format-actions [data-line=plain] { grid-column:1/-1; }
-  .line-scope { display:grid; grid-template-columns:minmax(0,1fr) 48px 57px; gap:3px; align-items:center; min-height:35px; }
+  .line-format-actions { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; padding-bottom:5px; border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent); }
+  #line-actions .line-format-actions button,#selection-actions button { min-width:27px; height:32px; padding:4px; display:grid; place-items:center; }
+  #line-actions .line-format-actions button[aria-pressed=true] { background:var(--selection); }
+  #line-actions .line-format-actions button:disabled { opacity:.27; cursor:default; background:transparent; }
+  #line-actions .line-format-actions svg,#line-actions .line-scope svg,#selection-actions svg { width:17px; height:17px; display:block; }
+  .format-glyph { font:600 15px/1 system-ui; }
+  .format-glyph sub { font-size:9px; vertical-align:baseline; position:relative; bottom:-2px; }
+  .line-scope { display:grid; grid-template-columns:minmax(0,1fr) 37px 37px; gap:3px; align-items:center; min-height:35px; }
   .line-scope-label { font-size:13px; font-weight:550; padding-left:5px; line-height:1.2; }
   .line-scope-label small { display:block; font-size:10px; font-weight:400; opacity:.65; }
   #line-actions button { text-align:center; padding:8px 4px; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; cursor:pointer; white-space:nowrap; }
+  #line-actions .line-scope button { display:grid; place-items:center; }
   #line-actions button:hover,#line-actions button:focus-visible { background:var(--selection); }
   #line-actions [hidden] { display:none; }
   @media(max-width:590px) {
     #line-actions.has-editor { width:min(340px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr); }
     #line-actions #line-edit-fields { border-right:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding:0 0 10px; }
-    .line-scope { grid-template-columns:minmax(0,1fr) 64px 64px; }
+    .line-scope { grid-template-columns:minmax(0,1fr) 45px 45px; }
   }
   #selection-actions { display:flex; flex-wrap:wrap; gap:2px; padding:4px; }
   #selection-actions button { border:0; background:transparent; color:inherit; border-radius:6px; font:inherit; padding:7px 9px; cursor:pointer; white-space:nowrap; }
@@ -122,12 +128,12 @@
     .shortcut-row .remove-shortcut { grid-column:2; grid-row:1; }
     .shortcut-row + .shortcut-row { margin-top:4px; }
   }
-  #link-editor,#search-editor { width:min(320px,calc(100vw - 16px)); padding:12px; display:grid; gap:7px; }
-  #link-editor label,#search-editor label { font-size:12px; opacity:.7; }
-  #link-editor input,#search-editor input,#search-editor select { font:16px system-ui; color:inherit; background:transparent; border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; min-width:0; width:100%; }
-  #link-editor div,#search-editor div { display:flex; justify-content:flex-end; gap:8px; }
-  #link-editor button,#search-editor button { border:0; border-radius:999px; padding:7px 13px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
-  #link-editor button[type=submit],#search-editor button[type=submit] { background:var(--internal); color:var(--paper); }
+  #link-editor,#search-editor,#page-editor { width:min(320px,calc(100vw - 16px)); padding:12px; display:grid; gap:7px; }
+  #link-editor label,#search-editor label,#page-editor label { font-size:12px; opacity:.7; }
+  #link-editor input,#search-editor input,#search-editor select,#page-editor input { font:16px system-ui; color:inherit; background:transparent; border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; min-width:0; width:100%; }
+  #link-editor div,#search-editor div,#page-editor div { display:flex; justify-content:flex-end; gap:8px; }
+  #link-editor button,#search-editor button,#page-editor button { border:0; border-radius:999px; padding:7px 13px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+  #link-editor button[type=submit],#search-editor button[type=submit],#page-editor button[type=submit] { background:var(--internal); color:var(--paper); }
 </style>
 </head>
 <body>
@@ -140,36 +146,45 @@
   <div id="preview" hidden></div>
   <button id="line-actions-toggle" type="button" aria-label="Line actions" aria-controls="line-actions" aria-expanded="false" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg></button>
   <div id="line-actions" role="group" aria-label="Line, paragraph and page actions" hidden>
-    <div id="line-edit-fields" hidden><select id="line-edit-select" aria-label="Link to edit" hidden></select></div>
+    <div id="line-edit-fields" hidden><select id="line-edit-select" aria-label="Link to edit" hidden></select>
+      <form id="page-editor" aria-label="Page link" hidden>
+        <label for="page-link-name">Page name</label><input id="page-link-name" name="page" required maxlength="80" autocomplete="off">
+        <div><button type="button">Cancel</button><button type="submit">Save</button></div>
+      </form>
+    </div>
     <div id="line-action-buttons">
-      <div class="line-format-actions">
-        <button type="button" data-line="heading" aria-label="Make heading">Heading</button>
-        <button type="button" data-line="subheading" aria-label="Make subheading">Subheading</button>
-        <button type="button" data-line="plain" hidden>Remove heading</button>
+      <div class="line-format-actions" aria-label="Format line">
+        <button type="button" data-line="heading" aria-label="Heading" title="Heading"><span class="format-glyph" aria-hidden="true">H<sub>1</sub></span></button>
+        <button type="button" data-line="subheading" aria-label="Subheading" title="Subheading"><span class="format-glyph" aria-hidden="true">H<sub>2</sub></span></button>
+        <button type="button" data-line="bold" aria-label="Bold" title="Bold"><span class="format-glyph" aria-hidden="true">B</span></button>
+        <button type="button" data-line="italic" aria-label="Italic" title="Italic"><span class="format-glyph" aria-hidden="true" style="font-family:Georgia,serif;font-style:italic">I</span></button>
+        <button type="button" data-line="link" aria-label="Link" title="Link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7a5 5 0 0 1 0-10h2m6 0h2a5 5 0 1 1 0 10h-2M8 12h8"/></svg></button>
+        <button type="button" data-line="search" aria-label="Search shortcut" title="Search shortcut"><span class="format-glyph" aria-hidden="true">@</span></button>
+        <button type="button" data-line="page" aria-label="Page link" title="Page link"><span class="format-glyph" aria-hidden="true">#</span></button>
       </div>
       <div class="line-scope">
         <span class="line-scope-label">Line</span>
-        <button type="button" data-line="copy-line" aria-label="Copy line">Copy</button>
-        <button type="button" data-line="delete-line" aria-label="Delete line">Delete</button>
+        <button type="button" data-line="copy-line" aria-label="Copy line" title="Copy line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+        <button type="button" data-line="delete-line" aria-label="Delete line" title="Delete line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 4v7m4-7v7"/></svg></button>
       </div>
       <div class="line-scope" data-paragraph>
         <span class="line-scope-label">Paragraph <small id="line-paragraph-count"></small></span>
-        <button type="button" data-line="copy-paragraph" aria-label="Copy paragraph">Copy</button>
-        <button type="button" data-line="delete-paragraph" aria-label="Delete paragraph">Delete</button>
+        <button type="button" data-line="copy-paragraph" aria-label="Copy paragraph" title="Copy paragraph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+        <button type="button" data-line="delete-paragraph" aria-label="Delete paragraph" title="Delete paragraph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 4v7m4-7v7"/></svg></button>
       </div>
       <div class="line-scope">
         <span class="line-scope-label">Page</span>
-        <button type="button" data-line="copy-page" aria-label="Copy page">Copy</button>
-        <button type="button" data-line="clear-page" aria-label="Clear page">Clear</button>
+        <button type="button" data-line="copy-page" aria-label="Copy page" title="Copy page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+        <button type="button" data-line="clear-page" aria-label="Clear page" title="Clear page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 4v7m4-7v7"/></svg></button>
       </div>
     </div>
   </div>
   <div id="selection-actions" role="group" aria-label="Format selection" hidden>
-    <button type="button" data-format="bold" style="font-weight:700">Bold</button>
-    <button type="button" data-format="italic" style="font-style:italic">Italic</button>
-    <button type="button" data-format="heading">Heading</button>
-    <button type="button" data-format="subheading">Subheading</button>
-    <button type="button" data-format="link">Link</button>
+    <button type="button" data-format="bold" aria-label="Bold" title="Bold"><span class="format-glyph" aria-hidden="true">B</span></button>
+    <button type="button" data-format="italic" aria-label="Italic" title="Italic"><span class="format-glyph" aria-hidden="true" style="font-family:Georgia,serif;font-style:italic">I</span></button>
+    <button type="button" data-format="heading" aria-label="Heading" title="Heading"><span class="format-glyph" aria-hidden="true">H<sub>1</sub></span></button>
+    <button type="button" data-format="subheading" aria-label="Subheading" title="Subheading"><span class="format-glyph" aria-hidden="true">H<sub>2</sub></span></button>
+    <button type="button" data-format="link" aria-label="Link" title="Link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7a5 5 0 0 1 0-10h2m6 0h2a5 5 0 1 1 0 10h-2M8 12h8"/></svg></button>
   </div>
   <div id="suggestions" role="listbox" aria-label="Search destinations" hidden></div>
   <form id="link-editor" aria-label="Link" hidden>
