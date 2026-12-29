@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { homepage } from "../scripts/build-home.mjs";
+import { migrateNote } from "../notebook/migrate.mjs";
 import { namedValue } from "../notebook/format.mjs";
 
 const html = homepage();
@@ -10,7 +11,7 @@ function notebook(t, text, {mobile=false}={}) {
   const dom = new JSDOM(html, {
     url:"https://linksaw.com/", runScripts:"dangerously", pretendToBeVisual:true,
     beforeParse(w) {
-      w.localStorage.setItem("linksaw.notebook.v1", JSON.stringify({home:text}));
+      w.localStorage.setItem("linksaw.notebook.v2", JSON.stringify({home:text}));
       w.matchMedia = query => ({matches:query === '(pointer:coarse)' ? mobile : true,addListener(){},removeListener(){}});
       w.requestAnimationFrame = () => 1; w.scrollTo = () => {};
       w.open = (...args) => opened.push(args);
@@ -27,15 +28,15 @@ function notebook(t, text, {mobile=false}={}) {
   function key(key,modifiers={}) {
     editor.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true,...modifiers}));
   }
-  const source = ()=>JSON.parse(localStorage.getItem("linksaw.notebook.v1")).home;
+  const source = ()=>JSON.parse(localStorage.getItem("linksaw.notebook.v2")).home;
   return {opened,copied,editor,click,key,source,window:dom.window};
 }
 
 test("notebook formats Markdown, toggles tasks and preserves the original text on undo", t=>{
-  const text = "# News\n## Today\n- **Read** *this* #news\n- [ ] Call\n<img src=x>";
+  const text = "#News\n##Today\n-**Read** *this* /news\n- [ ] Call\n<img src=x>";
   const {editor,source,click,key} = notebook(t,text);
   for(const [selector,label] of Object.entries({
-    ".heading":"# News",".subheading":"## Today",strong:"Read",em:"this",".task":"-",".page":"#news"
+    ".heading":"#News",".subheading":"##Today",strong:"Read",em:"this",".task":"-",".page":"/news"
   })) assert.equal(editor.querySelector(selector).textContent,label);
   assert.equal(editor.querySelectorAll("img[src]").length,0);
   click(editor.querySelectorAll(".task")[1]);
@@ -44,8 +45,8 @@ test("notebook formats Markdown, toggles tasks and preserves the original text o
   assert.equal(source(),text);
 });
 
-test("slash searches send only the activated line and hashes open local notes", t=>{
-  const {opened,editor,key,click,window} = notebook(t,"private note\n#news\n/C++ & café #1");
+test("@ searches send only the activated line and slashes open local notes", t=>{
+  const {opened,editor,key,click,window} = notebook(t,"private note\n/news\n@C++ & café #1");
   assert.equal(opened.length,0);
   key("Enter");
   assert.equal(opened.length,0);
@@ -93,7 +94,7 @@ test("named values preview, activate and reveal without losing source", t=>{
 });
 
 test("mobile Return writes a newline instead of activating a search or page", t=>{
-  for(const text of ["/find cheap hosting", "#news", "https://example.com/long-link", "Map=https://example.com/"]) {
+  for(const text of ["@find cheap hosting", "/news", "https://example.com/long-link", "Map=https://example.com/"]) {
     const {opened,key,source,window} = notebook(t,text,{mobile:true});
     key("Enter");
     assert.equal(source(),text+"\n",text);
@@ -114,14 +115,14 @@ test("mobile tap still opens a link and Return after revealing its value keeps t
 });
 
 test("single dash becomes a task and prefixes compose with links and emphasis", t=>{
-  const text="# Google=https://google.com\n# #ideas\n- **Call**\n# - Maps=https://maps.google.com";
+  const text="#Google=https://google.com\n#/ideas\n-**Call**\n#-Maps=https://maps.google.com";
   const {editor,click,source,key,opened}=notebook(t,text);
   assert.equal(editor.querySelector(".heading .named").textContent,"Google");
-  assert.equal(editor.querySelector(".heading .page").textContent,"#ideas");
+  assert.equal(editor.querySelector(".heading .page").textContent,"/ideas");
   assert.equal(editor.querySelector(".todo strong").textContent,"Call");
   assert.equal(editor.querySelector(".heading.todo .named").textContent,"Maps");
   click(editor.querySelector(".todo .task"));
-  assert.equal(source(),text.replace("- **Call**","- [x] **Call**"));
+  assert.equal(source(),text.replace("-**Call**","-[x]**Call**"));
   click(editor.querySelector(".done .task"));
   assert.equal(source(),text);
   click(editor.querySelector(".heading .named"));
@@ -177,8 +178,8 @@ test("shared snapshot opens independently and retains source notebook data",asyn
   const primary=JSON.stringify({home:"Keep my own notes"});
   const detached=JSON.stringify({home:"Another person's notes",news:"News"});
   const data=Buffer.from(detached).toString("base64url");
-  const dom=new JSDOM(html,{url:"https://linksaw.com/#home?s=raw."+data,runScripts:"dangerously",pretendToBeVisual:true,beforeParse(w){
-    w.localStorage.setItem("linksaw.notebook.v1",primary);
+  const dom=new JSDOM(html,{url:"https://linksaw.com/#home?s=raw2."+data,runScripts:"dangerously",pretendToBeVisual:true,beforeParse(w){
+    w.localStorage.setItem("linksaw.notebook.v2",primary);
     w.matchMedia=()=>({matches:true,addListener(){},removeListener(){}});
     w.requestAnimationFrame=()=>1;w.scrollTo=()=>{};
     w.TextDecoder=TextDecoder;w.TextEncoder=TextEncoder;
@@ -186,8 +187,8 @@ test("shared snapshot opens independently and retains source notebook data",asyn
   t.after(()=>dom.window.close());
   await new Promise(r=>setTimeout(r,50));
   assert.equal(dom.window.document.querySelector(".cm-content").textContent,"Another person's notes");
-  assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),primary);
-  assert.equal(dom.window.sessionStorage.getItem("linksaw.notebook.v1.snapshot."+dom.window.history.state.snapshotId),detached);
+  assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v2"),primary);
+  assert.equal(dom.window.sessionStorage.getItem("linksaw.notebook.v2.snapshot."+dom.window.history.state.snapshotId),detached);
 });
 
 test("checked task source is hidden rather than wrapped inside its checkbox",t=>{
@@ -201,7 +202,7 @@ test("checked task source is hidden rather than wrapped inside its checkbox",t=>
 });
 
 test("desktop Return also inserts a new line after hashtags and searches",t=>{
-  for(const text of ["#news","@Google flowers","/flowers","@Go","https://example.com/"]) {
+  for(const text of ["/news","@Google flowers","@flowers","@Go","https://example.com/"]) {
     const {key,source,opened,window}=notebook(t,text);
     key("Enter");
     assert.equal(source(),text+"\n",text);
@@ -276,14 +277,16 @@ test("custom shortcuts are validated, stored separately and can replace built-in
   assert.equal(rows[0].name,"MyGitHub");
   assert.equal(source(),"");
   // Existing notebook source does not contain the shortcut settings.
-  assert.equal(window.localStorage.getItem("linksaw.notebook.v1"),JSON.stringify({home:""}));
+  assert.equal(window.localStorage.getItem("linksaw.notebook.v2"),JSON.stringify({home:""}));
 });
 
-test("space after @ means default Google search; unknown aliases are plain text",t=>{
+test("unknown aliases default to Google; optional space explicitly selects Google",t=>{
   const {editor,click,opened}=notebook(t,"@ cats & dogs\n@random something");
-  assert.equal(editor.querySelectorAll(".search").length,1);
+  assert.equal(editor.querySelectorAll(".search").length,2);
   click(editor.querySelector(".search"));
   assert.equal(new URL(opened[0][0]).searchParams.get("q"),"cats & dogs");
+  click(editor.querySelectorAll(".search")[1]);
+  assert.equal(new URL(opened[1][0]).searchParams.get("q"),"random something");
   const bare=notebook(t,"@ ");
   bare.key("ArrowLeft");bare.key("ArrowRight");
   assert.equal(bare.window.document.querySelector("#suggestions").hidden,false);
@@ -318,8 +321,48 @@ test("indented plain lines inherit the nearest @ shortcut group",t=>{
   assert.equal(source(),home);
 });
 
-test("explicit unknown commands, URLs and named values retain their own behavior in groups",t=>{
+test("explicit Google fallback, URLs and named values retain their own behavior in groups",t=>{
   const {editor,source}=notebook(t,"@Maps\n  @Random text\n  google.com\n  Site=https://example.com/\n  @Google cafes\n  boston");
-  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["@Maps","@Google cafes","boston"]);
+  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["@Maps","@Random text","@Google cafes","boston"]);
   assert.equal(editor.querySelector(".named").textContent,"Site");
+});
+
+test("migrate old syntax once without rewriting URLs, named values or search queries",()=>{
+  const old="# Heading\n## Today\n#news\nSee #news and https://example.com/#news\n# #ideas\n- Buy milk\n- [x] Call\n/C++ & café #1\n/Amazon wallet\n@ cats\n@Maps\n  houston #1\nAddress=Hello #news\n[Link #news](https://example.com/#hash)";
+  const expected="#Heading\n##Today\n/news\nSee /news and https://example.com/#news\n#/ideas\n-Buy milk\n-[x]Call\n@C++ & café #1\n@ Amazon wallet\n@cats\n@Maps\n  houston #1\nAddress=Hello #news\n[Link #news](https://example.com/#hash)";
+  assert.equal(migrateNote(old),expected);
+});
+
+test("old local and shared notebooks migrate separately, keeping original data backed up",async t=>{
+  const primary=JSON.stringify({home:"# Heading\n#news\n/flowers",news:"- Call"});
+  const detached=JSON.stringify({home:"# Other\n#other",other:"/Amazon wallet"});
+  const data=Buffer.from(detached).toString("base64url");
+  const dom=new JSDOM(html,{url:"https://linksaw.com/#home?s=raw."+data,runScripts:"dangerously",pretendToBeVisual:true,beforeParse(w){
+    w.localStorage.setItem("linksaw.notebook.v1",primary);
+    w.matchMedia=()=>({matches:true,addListener(){},removeListener(){}});
+    w.requestAnimationFrame=()=>1;w.scrollTo=()=>{};
+    w.TextDecoder=TextDecoder;w.TextEncoder=TextEncoder;
+  }});
+  t.after(()=>dom.window.close());
+  await new Promise(r=>setTimeout(r,50));
+  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"#Other/other");
+  assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),primary);
+  assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v2")),{home:"#Heading\n/news\n@flowers",news:"-Call"});
+  assert.deepEqual(JSON.parse(dom.window.sessionStorage.getItem("linksaw.notebook.v2.snapshot."+dom.window.history.state.snapshotId)),{home:"#Other\n/other",other:"@ Amazon wallet"});
+});
+
+test("no-space headings and tasks compose with page links; Return writes a newline",t=>{
+  const text="#Heading\n/Projects\n#/Ideas\n-Buy milk\n- [x] Done\n@Coffee shops\n@Maps\n  Houston";
+  const {editor,click,key,source,opened,window}=notebook(t,text);
+  assert.equal(editor.querySelector(".heading .page").textContent,"/Ideas");
+  assert.equal(editor.querySelectorAll(".task").length,2);
+  click(editor.querySelector(".task"));
+  assert.equal(source(),text.replace("-Buy milk","-[x]Buy milk"));
+  click(editor.querySelector(".task"));
+  assert.equal(source(),text);
+  click(editor.querySelectorAll(".search")[0]);
+  assert.equal(new URL(opened[0][0]).searchParams.get("q"),"Coffee shops");
+  click(editor.querySelector(".heading .page"));
+  assert.equal(window.location.hash,"#Ideas");
+  assert.equal(opened.length,1);
 });

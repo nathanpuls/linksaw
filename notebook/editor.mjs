@@ -155,7 +155,8 @@ export function createEditor({go,change,flash}) {
       }
     } else if (dest === "toggle") {
       const source=view.state.sliceDoc(start,action.end);
-      const insert=/\[x\]/i.test(source)?"-":"- [x]";
+      const spaced=source.startsWith("- ") || (source==="-" && /[ \t]/.test(view.state.sliceDoc(action.end,action.end+1)));
+      const insert=/\[x\]/i.test(source)?"-":spaced?"- [x]":"-[x]";
       view.dispatch({changes:{from:start,to:action.end,insert},userEvent:"input.toggle"});
     } else if (dest.startsWith("#")) go(dest.slice(1));
     else window.open(dest,"_self","noopener,noreferrer");

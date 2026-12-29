@@ -1,6 +1,8 @@
 import {createEditor} from "./editor.mjs";
+import {migrateNote} from "./migrate.mjs";
 
-const KEY = "linksaw.notebook.v1";
+const OLD_KEY = "linksaw.notebook.v1";
+const KEY = "linksaw.notebook.v2";
 const NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 const oldWelcome = `Welcome to Linksaw.
 
@@ -21,7 +23,7 @@ const legacyWelcome = previousWelcome.replace("Linksaw", "LinkSaw").replace(
   "Select all and delete", "To share a snapshot of all your pages, press Ctrl/⌘ + Shift + Enter and copy the address. Anyone with that URL can read its contents.\n\nSelect all and delete"
 );
 
-const WELCOME = `Welcome to Linksaw.
+const V1_WELCOME = `Welcome to Linksaw.
 
 Just type. Your notes save automatically in this browser.
 
@@ -29,6 +31,23 @@ Just type. Your notes save automatically in this browser.
 #news links to a page. Tap it to create or open that page.
 - Type a dash and a space for a task; tap the box to check it off.
 
+@Google best pizza in Chicago
+Type @ to choose a search shortcut. Click the search to run it.
+
+Paste a URL to create a compact link. Option-click on desktop or press and hold on mobile to edit its label and address.
+
+Select all and delete this note to start fresh.`;
+
+const WELCOME = `Welcome to Linksaw.
+
+Just type. Your notes save automatically in this browser.
+
+#Heading
+/news links to a page. Tap it to create or open that page.
+#/Ideas is a clickable heading.
+-Buy milk. Tap the box to check it off.
+
+@coffee shops near me
 @Google best pizza in Chicago
 Type @ to choose a search shortcut. Click the search to run it.
 
@@ -49,15 +68,15 @@ function flash(message, persistent = false) {
   if (!persistent) timer = setTimeout(() => { status.textContent = storageWarning; }, 3500);
 }
 
-function normalize(data) {
+function normalize(data, legacy=false) {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid notebook");
   const result = Object.create(null);
   for (const [name, value] of Object.entries(data)) {
     if (!NAME.test(name) || typeof value !== "string") throw Error("Invalid page");
-    result[name] = value;
+    result[name] = legacy ? migrateNote(value) : value;
   }
   if (!Object.hasOwn(result, "home")) result.home = "";
-  if (result.home === oldWelcome || result.home === previousWelcome || result.home === legacyWelcome) result.home = WELCOME;
+  if ([oldWelcome,previousWelcome,legacyWelcome,V1_WELCOME].includes(data.home)) result.home = WELCOME;
   return result;
 }
 
@@ -75,7 +94,9 @@ function persist() {
 function load() {
   try {
     const saved = localStorage.getItem(KEY);
-    return saved === null ? normalize({home:WELCOME}) : normalize(JSON.parse(saved));
+    if(saved!==null)return normalize(JSON.parse(saved));
+    const legacy=localStorage.getItem(OLD_KEY);
+    return legacy===null ? normalize({home:WELCOME}) : normalize(JSON.parse(legacy),true);
   } catch {
     storageWarning = "Local storage is unavailable or unreadable.";
     flash(storageWarning, true);
@@ -120,16 +141,16 @@ async function transform(bytes, stream) {
 }
 async function makeSnapshot() {
   const bytes = new TextEncoder().encode(JSON.stringify(notebook));
-  if (typeof CompressionStream === "undefined") return "raw." + base64url(bytes);
-  return "gz." + base64url(await transform(bytes,new CompressionStream("gzip")));
+  if (typeof CompressionStream === "undefined") return "raw2." + base64url(bytes);
+  return "gz2." + base64url(await transform(bytes,new CompressionStream("gzip")));
 }
 async function unpack(snapshot) {
   const [format, encoded, extra] = snapshot.split(".");
   if (extra !== undefined || !encoded) throw Error("Invalid snapshot");
   let bytes = fromBase64url(encoded);
-  if (format === "gz") bytes = await transform(bytes,new DecompressionStream("gzip"));
-  else if (format !== "raw") throw Error("Unknown snapshot format");
-  return normalize(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)));
+  if (format === "gz" || format === "gz2") bytes = await transform(bytes,new DecompressionStream("gzip"));
+  else if (format !== "raw" && format !== "raw2") throw Error("Unknown snapshot format");
+  return normalize(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)),format==="raw"||format==="gz");
 }
 
 async function route() {
@@ -147,7 +168,7 @@ async function route() {
     try {
       let incoming=null;
       if(entry?.localPage && nextId) {
-        try { const saved=sessionStorage.getItem(snapshotKey(nextId)); if(saved)incoming=normalize(JSON.parse(saved)); } catch {}
+        try { const saved=sessionStorage.getItem(snapshotKey(nextId)); if(saved)incoming=normalize(JSON.parse(saved)); else { const legacy=sessionStorage.getItem(OLD_KEY+".snapshot."+nextId); if(legacy)incoming=normalize(JSON.parse(legacy),true); } } catch {}
       }
       incoming ??= await unpack(snapshot);
       if(id!==routing)return;

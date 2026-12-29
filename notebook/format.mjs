@@ -1,6 +1,6 @@
 import {searchAddress, legacyGoogle} from "./searches.mjs";
 
-const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w/@#-])#[a-z0-9][a-z0-9_-]{0,79}(?![\w-])/gi;
+const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w@./-])\/(?!\/)[a-z0-9][a-z0-9_-]{0,79}(?![\w/-])/gi;
 
 function trimUrl(text) {
   text = text.replace(/[.,;:!?]+$/g, "");
@@ -27,23 +27,23 @@ export function namedValue(text) {
   if (i < 1 || i === text.length-1 || /[\s=]/.test(text[i-1]+text[i+1])) return null;
   const label = text.slice(0,i);
   const value = text.slice(i+1);
-  if (/^(?:[\s/#@]|- )|[:/?&<>]/.test(label) || (webAddress(label) && !webAddress(value))) return null;
+  if (/^(?:[\s/#@-])|[:/?&<>]/.test(label) || (webAddress(label) && !webAddress(value))) return null;
   return {label, value, href:webAddress(value)};
 }
 
 
 export function prefixOf(text) {
   let offset=/^[ \t]*/.exec(text)[0].length, heading=null, task=null;
-  // A heading and a checkbox are independent, e.g. "# - Call" or "- # Call".
+  // Prefixes compose without spaces, e.g. "#-Call" or "-#Call".
   for(let i=0;i<2;i++) {
     const rest=text.slice(offset);
-    const h=!heading && /^(#{1,2})[ \t]/.exec(rest);
-    const t=!task && /^- (?:\[([ xX])\](?=\s|$))?/.exec(rest);
+    const h=!heading && /^(#{1,2})(?!#)[ \t]*/.exec(rest);
+    const t=!task && /^-(?:[ \t]?\[([ xX])\])?/.exec(rest);
     if(h) {
       heading={start:offset,end:offset+h[0].length,style:h[1].length===1?"heading":"subheading"};
       offset=heading.end;
     } else if(t) {
-      const end=offset+(t[1]===undefined?1:5);
+      const end=offset+t[0].length;
       task={start:offset,end,done:/x/i.test(t[1]||"")};
       offset=end+(/\s/.test(text[end]||"")?1:0);
     } else break;
@@ -84,21 +84,20 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   if(skipBody) return;
   const body=text.slice(prefix);
   const command=/^(\s*)@([a-z][\w-]*)(?:\s+(.*))?$/i.exec(body);
-  const quick=/^(\s*)@\s+(.+)$/.exec(body);
-  const slash=/^(\s*)\/(?!\/)(.*)$/.exec(body);
+  const quick=/^(\s*)@(.*)$/.exec(body);
   const inherited=(body.trim() && !/^[@/#]/.test(body.trimStart()) && !webAddress(body.trim())) ? inheritedSearch : null;
-  const destination=command ? searchAddress(command[2],command[3]??"") : quick ? legacyGoogle(quick[2]) : slash ? legacyGoogle(slash[2]) : inherited ? searchAddress(inherited,body) : null;
+  const destination=(command && searchAddress(command[2],command[3]??"")) || (quick ? legacyGoogle(quick[2]) : inherited ? searchAddress(inherited,body) : null);
   if(destination) {
-    const indentation=(command||quick||slash)?.[1].length??0;
+    const indentation=(command||quick)?.[1].length??0;
     mark("link search",from+prefix+indentation,from+text.length,destination);
     return;
   }
 
   function links(chunk, offset) {
     for (const m of chunk.matchAll(LINK)) {
-      const page = m[0].startsWith("#");
+      const page = m[0].startsWith("/");
       const label = page ? m[0] : trimUrl(m[0]);
-      const dest = page ? label : webAddress(label);
+      const dest = page ? "#" + label.slice(1) : webAddress(label);
       if(!dest) continue;
       if(!page && label.length>55) {
         mark("compact",offset+m.index,offset+m.index+label.length,dest,{label:compactLabel(dest),value:label,href:dest});
