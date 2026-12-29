@@ -194,7 +194,7 @@ export function createEditor({go,change,flash}) {
           flash("Copy unavailable. Select the value and press ⌘C or Ctrl+C.");
         };
         if (!navigator.clipboard) return failed();
-        navigator.clipboard.writeText(pair.value).then(()=>flash("Copied"),failed);
+        navigator.clipboard.writeText(pair.value).catch(failed);
       }
     } else if (dest === "toggle") {
       const source=view.state.sliceDoc(start,action.end);
@@ -364,7 +364,7 @@ export function createEditor({go,change,flash}) {
     if(kind==="copy-line"){
       const text=line.text;
       hideLineActions();
-      if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>flash("Copied"),()=>flash("Copy unavailable."));else flash("Copy unavailable.");
+      if(navigator.clipboard)navigator.clipboard.writeText(text).catch(()=>flash("Copy unavailable."));else flash("Copy unavailable.");
       return;
     }
     if(kind==="delete-line"){

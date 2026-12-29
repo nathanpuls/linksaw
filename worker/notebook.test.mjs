@@ -682,3 +682,17 @@ test("ordinary hashtag sections are headings while inline references remain norm
   assert.equal(window.document.querySelectorAll("[data-anchor=Weekend]").length,1);
   assert.equal(migrateSections("!Weekend plans\n!!Notes\n!#Things\n!Google=https://google.com\n!-Call Mom"),"#Weekend plans\n#Notes\n#Things\n!Google=https://google.com\n-#Call Mom");
 });
+
+test("successful copy is silent while failed copy still explains the problem",async t=>{
+  const {editor,window,click,copied}=notebook(t,"Address=123 Main Street");
+  const status=window.document.querySelector("#status");
+  click(editor.querySelector(".named"));
+  await Promise.resolve();
+  assert.deepEqual(copied,["123 Main Street"]);
+  assert.equal(status.textContent,"");
+  window.navigator.clipboard.writeText=async()=>{throw Error("blocked");};
+  click(editor.querySelector(".named"));
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.match(status.textContent,/Copy unavailable/);
+});
