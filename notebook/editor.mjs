@@ -44,7 +44,7 @@ class Task extends WidgetType {
 }
 
 // Text, clipboard selections, undo and shared snapshots always use the source.
-// Replacement widgets affect only how completed name=value lines are displayed.
+// Replacement widgets affect the display only; source is shown on the active line.
 function format(doc, editing = -1, revising = false, activeLine = -1, focused = false) {
   const marks = [], replacements = [], actions = new Map();
   function mark(style, start, end, dest, pair) {
@@ -59,10 +59,11 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
       return;
     }
     if(style==="task" || style==="compact") {
+      actions.set(start,{start,end,dest,style,pair,inline:style==="compact"});
+      if(doc.lineAt(start).from===activeLine)return;
       const widget=style==="task"?new Task(doc.sliceString(start,end),start):new Label(pair,start);
       const range=Decoration.replace({widget}).range(start,end);
       marks.push(range); replacements.push(range);
-      actions.set(start,{start,end,dest,style,pair,inline:style==="compact"});
       return;
     }
     const attributes = {};
@@ -83,11 +84,11 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     if (!pair) formatLine(text,from,mark,{inheritedSearch});
     else {
       formatLine(text,from,mark,{skipBody:true});
-      if(editing!==from) {
-        const start=from+pair.offset;
+      const start=from+pair.offset;
+      actions.set(start,{start,end:to,pair,lineStart:from});
+      if(editing!==from && activeLine!==from) {
         const range=Decoration.replace({widget:new Label(pair,start)}).range(start,to);
         replacements.push(range); marks.push(range);
-        actions.set(start,{start,end:to,pair,lineStart:from});
       }
     }
     const group=searchGroup(text);
@@ -418,11 +419,13 @@ export function createEditor({go,change,flash}) {
   document.addEventListener("visibilitychange",()=>{if(document.hidden){hide();hideSuggestions();}});
   // Clicking a collapsed label must not put the native caret inside the widget.
   parent.addEventListener("mousedown",event=>{
-    if (event.button === 0 && actionAt(event.target)?.pair) event.preventDefault();
+    const action=actionAt(event.target);
+    if (event.button === 0 && (action?.pair || action?.dest==="toggle")) event.preventDefault();
   },true);
   parent.addEventListener("pointerdown",event=>{
     clearTimeout(holdTimer); held=false;
     pointer={x:event.clientX,y:event.clientY,action:actionAt(event.target)};
+    if(pointer.action?.dest==="toggle")event.preventDefault();
     if((event.pointerType==="touch"||isMobile()) && pointer.action && linkPair(pointer.action)) {
       holdTimer=setTimeout(()=>{held=true;showLinkEditor(pointer.action);},480);
     }
@@ -445,7 +448,7 @@ export function createEditor({go,change,flash}) {
       else { view.focus(); view.dispatch({selection:{anchor:down.action.end},effects:syntaxFocus.of(true)}); }
       return;
     }
-    if (down.action.pair || view.state.selection.main.empty) activate(down.action);
+    if (down.action.pair || down.action.dest==="toggle" || view.state.selection.main.empty) activate(down.action);
   });
   parent.addEventListener("focusout",()=>{hide();hideSuggestions();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
   return {

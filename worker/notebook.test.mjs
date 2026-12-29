@@ -74,7 +74,7 @@ test("named links, notes, and ordinary URLs are distinct",()=>{
 
 test("named values preview, activate and reveal without losing source", t=>{
   const url = "https://www.google.com/search?q=ai+news&source=chrome";
-  const text = "AI news="+url+"\nAddress=123 Main Street";
+  const text = "AI news="+url+"\nAddress=123 Main Street\n";
   const {opened,copied,editor,click,key,source,window} = notebook(t,text);
   const [news,address] = editor.querySelectorAll(".named");
   assert.equal(news.textContent,"AI news");
@@ -115,7 +115,7 @@ test("mobile tap still opens a link and Return after revealing its value keeps t
 });
 
 test("single dash becomes a task and prefixes compose with links and emphasis", t=>{
-  const text="#Google=https://google.com\n#/ideas\n-**Call**\n#-Maps=https://maps.google.com";
+  const text="#Google=https://google.com\n#/ideas\n-**Call**\n#-Maps=https://maps.google.com\n";
   const {editor,click,source,key,opened}=notebook(t,text);
   assert.equal(editor.querySelector(".heading .named").textContent,"Google");
   assert.equal(editor.querySelector(".heading .page").textContent,"ideas");
@@ -140,12 +140,15 @@ test("search commands encode only the query and mobile Return does not activate"
 });
 
 test("pasting a single URL gives it a compact label and preserves its source", t=>{
-  const {editor,window,source,click,opened}=notebook(t,"");
+  const {editor,window,source,click,opened,key}=notebook(t,"");
   const url="https://example.com/"+ "long".repeat(40)+"?q=a%20b";
   const event=new window.Event("paste",{bubbles:true,cancelable:true});
   Object.defineProperty(event,"clipboardData",{value:{getData:()=>url}});
   editor.dispatchEvent(event);
   assert.equal(source(),"example.com="+url);
+  assert.ok(editor.textContent.includes(url));
+  key("Enter");
+  assert.equal(source(),"example.com="+url+"\n");
   assert.equal(editor.querySelector(".named").textContent,"example.com");
   click(editor.querySelector(".named"));
   assert.equal(opened[0][0],url);
@@ -166,7 +169,7 @@ test("mobile link editing changes the label and URL without opening the link",t=
 
 test("long raw URL in prose displays compactly without changing the stored text",t=>{
   const url="https://example.com/"+ "long".repeat(40);
-  const text="See "+url+" for details.";
+  const text="See "+url+" for details.\n";
   const {editor,source,click,opened}=notebook(t,text);
   assert.equal(editor.querySelector(".named").textContent,"example.com");
   assert.equal(source(),text);
@@ -192,13 +195,13 @@ test("shared snapshot opens independently and retains source notebook data",asyn
 });
 
 test("checked task source is hidden rather than wrapped inside its checkbox",t=>{
-  const {editor,click,window,source}=notebook(t,"- Keep this on one line");
+  const {editor,click,window,source}=notebook(t,"- Keep this on one line\n");
   click(editor.querySelector(".task"));
   const task=editor.querySelector(".done .task");
   assert.equal(task.textContent,"- [x]");
   assert.equal(window.getComputedStyle(task.querySelector(".task-source")).display,"none");
   assert.equal(window.getComputedStyle(task).whiteSpace,"nowrap");
-  assert.equal(source(),"- [x] Keep this on one line");
+  assert.equal(source(),"- [x] Keep this on one line\n");
 });
 
 test("desktop Return also inserts a new line after hashtags and searches",t=>{
@@ -380,4 +383,23 @@ test("inactive formatting hides syntax without changing source and Alt-click rev
   assert.equal(editor.querySelector(".heading .page").closest(".cm-line").textContent,"#/Ideas");
   assert.equal(window.location.hash,"");
   assert.equal(source(),text);
+});
+
+test("active named links, tasks and compact URL source reveal without changing data",t=>{
+  const link=notebook(t,"Google=https://google.com");
+  assert.equal(link.editor.textContent,"Google=https://google.com");
+  assert.equal(link.editor.querySelector(".named"),null);
+  link.key("Enter");
+  assert.equal(link.source(),"Google=https://google.com\n");
+  assert.equal(link.editor.querySelector(".named").textContent,"Google");
+  link.click(link.editor.querySelector(".named"));
+  assert.equal(link.opened[0][0],"https://google.com/");
+  const task=notebook(t,"-Call Mom");
+  assert.equal(task.editor.textContent,"-Call Mom");
+  assert.equal(task.editor.querySelector(".task"),null);
+  task.key("Enter");
+  assert.equal(task.source(),"-Call Mom\n");
+  task.click(task.editor.querySelector(".task"));
+  assert.equal(task.source(),"-[x]Call Mom\n");
+  assert.equal(task.editor.querySelector(".task").getAttribute("aria-checked"),"true");
 });
