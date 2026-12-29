@@ -42,8 +42,8 @@
   #preview { position:fixed; z-index:2; pointer-events:none; max-width:min(440px,calc(100vw - 24px)); max-height:35vh; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--ink); color:var(--paper); font:13px/1.5 system-ui; padding:7px 11px; border-radius:7px; }
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
   #status:empty { display:none; }
-  #suggestions,#link-editor { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
-  #suggestions[hidden],#link-editor[hidden] { display:none; }
+  #suggestions,#link-editor,#search-editor { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
+  #suggestions[hidden],#link-editor[hidden],#search-editor[hidden] { display:none; }
   #suggestions button { display:block; width:100%; text-align:left; padding:9px 16px; border:0; border-radius:8px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
   #suggestions button[aria-selected=true] { background:var(--selection); }
   #suggestions .edit-shortcuts { border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent); border-radius:4px; margin-top:3px; font-size:13px; }
@@ -75,12 +75,12 @@
     .shortcut-row .remove-shortcut { grid-column:2; grid-row:1; }
     .shortcut-row + .shortcut-row { margin-top:4px; }
   }
-  #link-editor { width:min(320px,calc(100vw - 16px)); padding:12px; display:grid; gap:7px; }
-  #link-editor label { font-size:12px; opacity:.7; }
-  #link-editor input { font:16px system-ui; color:inherit; background:transparent; border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; min-width:0; width:100%; }
-  #link-editor div { display:flex; justify-content:flex-end; gap:8px; }
-  #link-editor button { border:0; border-radius:999px; padding:7px 13px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
-  #link-editor button[type=submit] { background:var(--internal); color:var(--paper); }
+  #link-editor,#search-editor { width:min(320px,calc(100vw - 16px)); padding:12px; display:grid; gap:7px; }
+  #link-editor label,#search-editor label { font-size:12px; opacity:.7; }
+  #link-editor input,#search-editor input,#search-editor select { font:16px system-ui; color:inherit; background:transparent; border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; min-width:0; width:100%; }
+  #link-editor div,#search-editor div { display:flex; justify-content:flex-end; gap:8px; }
+  #link-editor button,#search-editor button { border:0; border-radius:999px; padding:7px 13px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+  #link-editor button[type=submit],#search-editor button[type=submit] { background:var(--internal); color:var(--paper); }
 </style>
 </head>
 <body>
@@ -92,6 +92,11 @@
   <form id="link-editor" aria-label="Link" hidden>
     <label for="link-label">Label</label><input id="link-label" name="label" required>
     <label for="link-value">URL</label><input id="link-value" name="url" type="url" required>
+    <div><button type="button">Cancel</button><button type="submit">Save</button></div>
+  </form>
+  <form id="search-editor" aria-label="Search" hidden>
+    <label for="search-destination">Destination</label><select id="search-destination" name="destination"></select>
+    <label for="search-query">Query</label><input id="search-query" name="query" placeholder="Search terms" autocomplete="off">
     <div><button type="button">Cancel</button><button type="submit">Save</button></div>
   </form>
   <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">

@@ -442,8 +442,10 @@ test("search marker hides on inactive line and reappears on the active line",t=>
   key("Escape");
   assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");
   click(editor.querySelector(".search"),true);
-  assert.equal(editor.querySelector(".search").textContent,"@Amazon wallet");
-  key("Escape");
+  const popup=window.document.querySelector("#search-editor");
+  assert.equal(popup.hidden,false);
+  assert.equal(popup.querySelector("[name=query]").value,"wallet");
+  popup.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
   click(editor.querySelector(".search"));
   assert.equal(opened[0][0],"https://www.amazon.com/s?k=wallet");
   assert.equal(source(),"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
@@ -521,4 +523,22 @@ test("Cmd/Ctrl+K creates a link and Option-click edits it in the same popup",t=>
   assert.equal(opened.length,0);
   click(editor.querySelector(".named"));
   assert.equal(opened[0][0],"https://example.com/article");
+});
+
+test("search pop-up edits a query, preserves inheritance, and lets users override it",t=>{
+  const {editor,window,source,click,opened}=notebook(t,"@Maps\n  Houston\n  Austin\n@coffee shops\n@Amazon wallet\n");
+  const popup=window.document.querySelector("#search-editor");
+  const destination=popup.querySelector("[name=destination]"),query=popup.querySelector("[name=query]");
+  const links=()=>editor.querySelectorAll(".search");
+  const save=()=>popup.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
+  click(links()[1],true);assert.equal(destination.value,"Maps");assert.equal(query.value,"Houston");
+  query.value="Kingwood";save();assert.ok(source().includes("  Kingwood\n"));
+  click(links()[1]);assert.equal(new URL(opened.at(-1)[0]).searchParams.get("query"),"Kingwood");
+  click(links()[2],true);destination.value="Amazon";query.value="picnic blanket";save();
+  assert.ok(source().includes("  @Amazon picnic blanket\n"));
+  click(links()[2]);assert.equal(new URL(opened.at(-1)[0]).searchParams.get("k"),"picnic blanket");
+  click(links()[3],true);assert.equal(query.value,"coffee shops");query.value="Amazon river";save();
+  assert.ok(source().includes("@ Amazon river\n"));click(links()[3]);assert.equal(new URL(opened.at(-1)[0]).searchParams.get("q"),"Amazon river");
+  click(links()[4],true);destination.value="YouTube";query.value="funny otters";save();
+  assert.ok(source().includes("@YouTube funny otters\n"));assert.equal(popup.hidden,true);
 });

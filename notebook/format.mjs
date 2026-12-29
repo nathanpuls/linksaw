@@ -123,7 +123,9 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
     const indentation=(command||quick)?.[1].length??0;
     const start=from+prefix+indentation;
     const name=explicit?command[2]:quick?"Google":inherited;
-    mark("link search",start,from+text.length,destination,null,searchTooltip(name,destination,!!explicit,!explicit&&!!quick));
+    const mode=explicit?"explicit":quick?"default":"inherited";
+    const query=(explicit?command[3]??"":quick?quick[2]:body).trim();
+    mark("link search",start,from+text.length,destination,null,searchTooltip(name,destination,!!explicit,!explicit&&!!quick),{name,query,mode});
     if(command||quick){
       const marker=/^@[ \t]*/.exec(body.slice(indentation))[0];
       mark("link-syntax",start,start+marker.length);

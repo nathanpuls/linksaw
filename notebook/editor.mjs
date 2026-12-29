@@ -2,7 +2,7 @@ import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
 import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel} from "./format.mjs";
-import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts} from "./searches.mjs";
+import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
 const revise = StateEffect.define();
@@ -53,7 +53,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     const from=doc.lineAt(start).from;
     return editing===from || activeLine===from && caret<end && (wholeLine||caret>=start);
   }
-  function mark(style, start, end, dest, pair, tooltip) {
+  function mark(style, start, end, dest, pair, tooltip, search) {
     if (start === end) {
       marks.push(Decoration.line({class:style}).range(start));
       return;
@@ -74,7 +74,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     }
     const attributes = {};
     if (dest) {
-      actions.set(start, {start,end,dest,style,tooltip});
+      actions.set(start, {start,end,dest,style,tooltip,search});
       attributes["data-start"] = String(start);
     }
     const tagName = style === "strong" || style === "em" ? style : "span";
@@ -136,6 +136,11 @@ export function createEditor({go,change,flash}) {
   const pages = new Map();
   const suggestions=document.querySelector("#suggestions");
   const popup=document.querySelector("#link-editor");
+  const searchPopup=document.querySelector("#search-editor");
+  const destinationInput=searchPopup.querySelector("[name=destination]");
+  const queryInput=searchPopup.querySelector("[name=query]");
+  const DEFAULT_GOOGLE="__default_google";
+  let searchAction=null;
   const shortcutDialog=document.querySelector("#shortcut-dialog");
   const shortcutList=shortcutDialog.querySelector("#shortcut-list");
   const shortcutError=shortcutDialog.querySelector("#shortcut-error");
@@ -285,7 +290,7 @@ export function createEditor({go,change,flash}) {
     shortcutError.textContent="";
   }
   function openShortcutEditor() {
-    hide(); hideSuggestions(); closeLinkEditor(); populateShortcuts(getShortcuts());
+    hide(); hideSuggestions(); closeLinkEditor();closeSearchEditor(); populateShortcuts(getShortcuts());
     if(shortcutDialog.showModal) shortcutDialog.showModal(); else shortcutDialog.setAttribute("open","");
     shortcutDialog.querySelector("[data-add]").focus();
   }
@@ -326,9 +331,63 @@ export function createEditor({go,change,flash}) {
     return null;
   }
   function closeLinkEditor() { popup.hidden=true; popupAction=null; }
+  function closeSearchEditor(){searchPopup.hidden=true;searchAction=null;}
+  function canEditAction(action){return !!(action?.search||linkPair(action));}
+  function showActionEditor(action){if(action?.search)showSearchEditor(action);else showLinkEditor(action);}
+  function googleDefault(row){return row.name.toLowerCase()==="google"&&row.template===SEARCHES.Google;}
+  function showSearchEditor(action){
+    if(!action?.search)return;
+    hide();hideSuggestions();hideEditHint();closeLinkEditor();
+    const rows=getShortcuts(),google=rows.find(googleDefault);
+    const options=[{value:DEFAULT_GOOGLE,label:rows.some(row=>row.name.toLowerCase()==="google"&&!googleDefault(row))?"Google (default)":"Google"},...rows.filter(row=>!googleDefault(row)).map(row=>({value:row.name,label:row.name}))];
+    destinationInput.replaceChildren(...options.map(({value,label})=>{const el=document.createElement("option");el.value=value;el.textContent=label;return el;}));
+    const meta=action.search;
+    const row=rows.find(row=>row.name.toLowerCase()===meta.name.toLowerCase());
+    const selected=meta.mode==="default"||row&&googleDefault(row)?DEFAULT_GOOGLE:row?.name;
+    if(!selected)return;
+    destinationInput.value=selected;
+    queryInput.value=meta.query;
+    queryInput.setCustomValidity("");
+    searchAction={...action,selected,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
+    searchPopup.hidden=false;
+    let rect;try{rect=view.coordsAtPos(action.start);}catch{}
+    positionBox(searchPopup,rect);
+    queryInput.focus();queryInput.select();
+  }
+  searchPopup.addEventListener("submit",event=>{
+    event.preventDefault();
+    if(!searchAction)return;
+    const {start,end,search,selected,original,doc}=searchAction;
+    if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original){closeSearchEditor();flash("The note changed. Open the search form again.");return;}
+    const query=queryInput.value.trim(),value=destinationInput.value,rows=getShortcuts();
+    let insert;
+    if(value===selected&&query===search.query){closeSearchEditor();view.focus();return;}
+    const alias=value===DEFAULT_GOOGLE?rows.find(googleDefault)?.name:rows.find(row=>row.name===value)?.name;
+    if(value!==DEFAULT_GOOGLE&&!alias){closeSearchEditor();flash("That shortcut changed. Open the search form again.");return;}
+    const sameInherited=search.mode==="inherited"&&value===selected&&query&&!/^[@/#]/.test(query)&&!webAddress(query)&&!linePair(query);
+    if(sameInherited)insert=query;
+    else if(value===DEFAULT_GOOGLE){
+      if(!query){
+        if(!alias){queryInput.setCustomValidity("Enter a Google search query.");queryInput.reportValidity();return;}
+        insert="@"+alias;
+      }else if(search.mode==="explicit"&&value===selected&&alias)insert="@"+alias+" "+query;
+      else{
+        const first=/^([a-z][\w-]*)(?:\s|$)/i.exec(query)?.[1];
+        insert="@"+(rows.some(row=>row.name.toLowerCase()===first?.toLowerCase())?" ":"")+query;
+      }
+    }else insert="@"+alias+(query?" "+query:"");
+    closeSearchEditor();
+    view.dispatch({changes:{from:start,to:end,insert},selection:{anchor:start+insert.length},effects:edit.of(-1),userEvent:"input.complete"});
+    view.focus();
+  });
+  queryInput.addEventListener("input",()=>queryInput.setCustomValidity(""));
+  destinationInput.addEventListener("change",()=>queryInput.setCustomValidity(""));
+  searchPopup.querySelector("[type=button]").addEventListener("click",()=>{closeSearchEditor();view.focus();});
+  searchPopup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeSearchEditor();view.focus();}});
+
   function createOrEditLink() {
     const a=currentAction();
-    if(linkPair(a)){showLinkEditor(a);return true;}
+    if(canEditAction(a)){showActionEditor(a);return true;}
     const {from,to}=view.state.selection.main;
     const selected=view.state.sliceDoc(from,to);
     if(selected.includes("\n")){flash("Select text on one line to add a link.");return true;}
@@ -339,7 +398,7 @@ export function createEditor({go,change,flash}) {
   function showLinkEditor(action) {
     const pair=linkPair(action);
     if(!pair)return;
-    hide(); hideSuggestions();hideEditHint();
+    hide(); hideSuggestions();hideEditHint();closeSearchEditor();
     popupAction={...action,pair,original:view.state.sliceDoc(action.start,action.end),doc:view.state.doc};
     const isURL=action.creating||!!pair.href;
     labelInput.required=!action.creating;
@@ -379,7 +438,7 @@ export function createEditor({go,change,flash}) {
   urlInput.addEventListener("input",()=>urlInput.setCustomValidity(""));
   popup.querySelector("[type=button]").addEventListener("click",()=>{closeLinkEditor();view.focus();});
   popup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeLinkEditor();view.focus();}});
-  document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!popup.contains(e.target))closeLinkEditor();});
+  document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!popup.contains(e.target))closeLinkEditor();if(!searchPopup.hidden&&!searchPopup.contains(e.target))closeSearchEditor();});
   function smartPaste(event,v) {
     const plain=event.clipboardData?.getData("text/plain")?.trim();
     if(!plain)return false;
@@ -423,6 +482,7 @@ export function createEditor({go,change,flash}) {
     {key:"Escape",run:()=>{
       if(suggestion){hideSuggestions();return true;}
       if(!popup.hidden){closeLinkEditor();return true;}
+      if(!searchPopup.hidden){closeSearchEditor();return true;}
       if(shortcutDialog.open){closeShortcutEditor();return true;}
       hide();finish();view.contentDOM.blur();
       view.dispatch({effects:syntaxFocus.of(false)});
@@ -430,7 +490,7 @@ export function createEditor({go,change,flash}) {
     }},
     {key:"Mod-Enter",run:()=>{const a=currentAction(); if(!a)return false;activate(a);return true;}},
     {key:"Mod-k",run:createOrEditLink},
-    {key:"Alt-Enter",run:()=>{const a=currentAction();if(!linkPair(a))return false;showLinkEditor(a);return true;}},
+    {key:"Alt-Enter",run:()=>{const a=currentAction();if(!canEditAction(a))return false;showActionEditor(a);return true;}},
   ];
   function stateFor(name,text,anchor=text.length) {
     return EditorState.create({doc:text,selection:{anchor},extensions:[
@@ -484,15 +544,15 @@ export function createEditor({go,change,flash}) {
     clearTimeout(holdTimer); held=false;
     pointer={x:event.clientX,y:event.clientY,action:actionAt(event.target)};
     if(pointer.action && event.button===0 && !event.shiftKey)event.preventDefault();
-    if((event.pointerType==="touch"||isMobile()) && pointer.action && linkPair(pointer.action)) {
-      holdTimer=setTimeout(()=>{held=true;showLinkEditor(pointer.action);},480);
+    if((event.pointerType==="touch"||isMobile()) && pointer.action && canEditAction(pointer.action)) {
+      holdTimer=setTimeout(()=>{held=true;showActionEditor(pointer.action);},480);
     }
   },true);
   parent.addEventListener("pointerup",()=>clearTimeout(holdTimer),true);
   parent.addEventListener("pointercancel",()=>{clearTimeout(holdTimer);pointer=null;},true);
   parent.addEventListener("contextmenu",event=>{
     const action=actionAt(event.target);
-    if(isMobile()&&action&&linkPair(action)){event.preventDefault();clearTimeout(holdTimer);held=true;showLinkEditor(action);}
+    if(isMobile()&&action&&canEditAction(action)){event.preventDefault();clearTimeout(holdTimer);held=true;showActionEditor(action);}
   });
   parent.addEventListener("click",event=>{
     const down = pointer;
@@ -508,7 +568,7 @@ export function createEditor({go,change,flash}) {
       return;
     }
     if (event.altKey) {
-      if(linkPair(down.action)) showLinkEditor(down.action);
+      if(canEditAction(down.action)) showActionEditor(down.action);
       else { view.focus(); view.dispatch({selection:{anchor:down.action.start},effects:syntaxFocus.of(true)}); }
       return;
     }
@@ -529,12 +589,12 @@ export function createEditor({go,change,flash}) {
   function leadingLink(line){
     const start=line.from+prefixOf(line.text).offset;
     const action=view.state.field(layout).actions.get(start);
-    return action&&action.end===line.to&&linkPair(action)?action:null;
+    return action&&action.end===line.to&&canEditAction(action)?action:null;
   }
   function rowAt(event){
-    if(!view || parent.inert || popup.contains(event.target)||suggestions.contains(event.target)||shortcutDialog.contains(event.target))return null;
+    if(!view || parent.inert || popup.contains(event.target)||searchPopup.contains(event.target)||suggestions.contains(event.target)||shortcutDialog.contains(event.target))return null;
     const rect=view.contentDOM.getBoundingClientRect();
-    if(event.clientY<rect.top || event.clientY>rect.bottom)return null;
+    if(!rect.width||!rect.height||event.clientY<rect.top || event.clientY>rect.bottom)return null;
     const y=event.clientY-view.documentTop;
     const block=view.lineBlockAtHeight(y);
     if(y<block.top || y>block.bottom)return null;
@@ -550,7 +610,7 @@ export function createEditor({go,change,flash}) {
     return row&&event.clientX<row.leftEdge?row:null;
   }
   main.addEventListener("pointermove",event=>{
-    if(isMobile()||!popup.hidden)return hideEditHint();
+    if(isMobile()||!popup.hidden||!searchPopup.hidden)return hideEditHint();
     const row=rowAt(event);
     if(!row?.action)return hideEditHint();
     const rect=row.label?.getBoundingClientRect();
@@ -575,9 +635,9 @@ export function createEditor({go,change,flash}) {
     marginPointer=null;
     if(!down || down.id!==event.pointerId || Math.hypot(event.clientX-down.x,event.clientY-down.y)>8)return;
     event.preventDefault();
-    hide();hideSuggestions();closeLinkEditor();
+    hide();hideSuggestions();closeLinkEditor();closeSearchEditor();
     const action=down.action&&leadingLink(view.state.doc.lineAt(down.start));
-    if(action){showLinkEditor(action);return;}
+    if(action){showActionEditor(action);return;}
     view.dispatch({selection:{anchor:down.start},effects:syntaxFocus.of(true),scrollIntoView:true});
     view.focus();
     view.dispatch({selection:{anchor:down.start},scrollIntoView:true});
@@ -586,7 +646,7 @@ export function createEditor({go,change,flash}) {
   parent.addEventListener("focusout",()=>{hide();hideSuggestions();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
   return {
     show(name,text) {
-      hide(); hideSuggestions(); hideEditHint(); closeLinkEditor();
+      hide(); hideSuggestions(); hideEditHint(); closeLinkEditor();closeSearchEditor();
       parent.inert = false;
       const previous = pages.get(name);
       const state = previous?.doc.toString()===text ? previous : stateFor(name,text);
