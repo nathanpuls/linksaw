@@ -457,6 +457,38 @@ export function createEditor({go,change,flash}) {
     }
     if (down.action.pair || down.action.dest==="toggle" || view.state.selection.main.empty) activate(down.action);
   });
+  // The document's existing left margin is an invisible edit target. Clicking
+  // it selects the true source start, even if a leading slash or label is
+  // currently rendered as a link. Clicking the label itself still navigates.
+  const main=parent.closest("main");
+  let marginPointer=null;
+  function marginStart(event){
+    if(!view || parent.inert || event.button!==0 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey)return null;
+    const rect=view.contentDOM.getBoundingClientRect();
+    if(event.clientX>=rect.left || event.clientY<rect.top || event.clientY>rect.bottom)return null;
+    const y=event.clientY-view.documentTop;
+    const block=view.lineBlockAtHeight(y);
+    if(y<block.top || y>block.bottom)return null;
+    return view.state.doc.lineAt(block.from).from;
+  }
+  main.addEventListener("pointerdown",event=>{
+    const start=marginStart(event);
+    if(start===null)return;
+    event.preventDefault();
+    marginPointer={id:event.pointerId,x:event.clientX,y:event.clientY,start};
+  });
+  main.addEventListener("pointercancel",()=>{marginPointer=null;});
+  main.addEventListener("pointerup",event=>{
+    const down=marginPointer;
+    marginPointer=null;
+    if(!down || down.id!==event.pointerId || Math.hypot(event.clientX-down.x,event.clientY-down.y)>8)return;
+    event.preventDefault();
+    hide();hideSuggestions();closeLinkEditor();
+    view.dispatch({selection:{anchor:down.start},effects:syntaxFocus.of(true),scrollIntoView:true});
+    view.focus();
+    view.dispatch({selection:{anchor:down.start},scrollIntoView:true});
+  });
+  main.addEventListener("click",event=>{if(marginStart(event)!==null)event.preventDefault();});
   parent.addEventListener("focusout",()=>{hide();hideSuggestions();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
   return {
     show(name,text) {
