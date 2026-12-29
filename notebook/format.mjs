@@ -70,11 +70,11 @@ export function searchGroup(text) {
   return parent && searchAddress(parent[1]) ? parent[1] : null;
 }
 
-function searchTooltip(name, query, destination) {
+function searchTooltip(name, destination) {
   let label=getShortcuts().find(row=>row.name.toLowerCase()===name.toLowerCase())?.name??name;
   const url=new URL(destination);
   if(label.toLowerCase()==="maps" && /(^|\.)google\.com$/i.test(url.hostname) && url.pathname.startsWith("/maps/"))label="Google Maps";
-  return query.trim() ? "Search "+label+" for "+query.trim() : "Open "+label;
+  return label+" Search";
 }
 
 export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=null}={}) {
@@ -99,8 +99,9 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
     const indentation=(command||quick)?.[1].length??0;
     const start=from+prefix+indentation;
     const name=explicit?command[2]:quick?"Google":inherited;
-    const query=explicit?command[3]??"":quick?quick[2]:body;
-    mark("link search",start,from+text.length,destination,null,searchTooltip(name,query,destination));
+    // Named shortcuts already display their destination. Only make implicit
+    // searches explain which engine they use.
+    mark("link search",start,from+text.length,destination,null,explicit?null:searchTooltip(name,destination));
     if(command||quick){
       const marker=/^@[ \t]*/.exec(body.slice(indentation))[0];
       mark("syntax",start,start+marker.length);

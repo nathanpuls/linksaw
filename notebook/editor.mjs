@@ -425,15 +425,15 @@ export function createEditor({go,change,flash}) {
   window.addEventListener("scroll",hide,true);
   window.addEventListener("blur",()=>{hide();hideSuggestions();});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){hide();hideSuggestions();}});
-  // Clicking a collapsed label must not put the native caret inside the widget.
+  // Clicking an action must not move the caret onto its line.
   parent.addEventListener("mousedown",event=>{
     const action=actionAt(event.target);
-    if (event.button === 0 && (action?.pair || action?.dest==="toggle")) event.preventDefault();
+    if (event.button === 0 && action && !event.shiftKey) event.preventDefault();
   },true);
   parent.addEventListener("pointerdown",event=>{
     clearTimeout(holdTimer); held=false;
     pointer={x:event.clientX,y:event.clientY,action:actionAt(event.target)};
-    if(pointer.action?.dest==="toggle")event.preventDefault();
+    if(pointer.action && event.button===0 && !event.shiftKey)event.preventDefault();
     if((event.pointerType==="touch"||isMobile()) && pointer.action && linkPair(pointer.action)) {
       holdTimer=setTimeout(()=>{held=true;showLinkEditor(pointer.action);},480);
     }
@@ -456,7 +456,13 @@ export function createEditor({go,change,flash}) {
       else { view.focus(); view.dispatch({selection:{anchor:down.action.end},effects:syntaxFocus.of(true)}); }
       return;
     }
-    if (down.action.pair || down.action.dest==="toggle" || view.state.selection.main.empty) activate(down.action);
+    // Opening is not editing. If the link was already being edited, collapse
+    // its raw notation before opening; otherwise leave the existing caret alone.
+    if(down.action.dest && down.action.dest!=="toggle" && view.state.field(layout).activeLine===view.state.doc.lineAt(down.action.start).from){
+      view.contentDOM.blur();
+      view.dispatch({effects:syntaxFocus.of(false)});
+    }
+    activate(down.action);
   });
   // The document's existing left margin is an invisible edit target. Clicking
   // it selects the true source start, even if a leading slash or label is
