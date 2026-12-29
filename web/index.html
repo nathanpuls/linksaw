@@ -25,23 +25,39 @@
   #editor .link { color:var(--link); text-decoration:underline 1px; text-underline-offset:3px; cursor:pointer; }
   #editor .link:hover { text-decoration-thickness:2px; }
   #editor .syntax { opacity:.45; }
-  #editor .bullet, #editor .task { position:relative; color:transparent; }
-  #editor .task { cursor:pointer; }
+  #editor .task { position:relative; color:transparent; cursor:pointer; display:inline-block; width:1.1em; line-height:inherit; user-select:none; -webkit-touch-callout:none; }
+  #editor .named { -webkit-touch-callout:none; }
   #editor .bullet::after, #editor .task::after { content:""; position:absolute; top:50%; transform:translateY(-50%); background:var(--internal); }
   #editor .bullet::after { left:0; width:6px; height:6px; border-radius:50%; }
-  #editor .task::after { left:2px; width:16px; height:16px; border:1.5px solid var(--internal); border-radius:4px; background:none; }
+  #editor .task::after { left:1px; width:16px; height:16px; border:1.5px solid var(--internal); border-radius:4px; background:var(--paper); box-sizing:border-box; }
   #editor .done .task::after { content:"✓"; font:bold 13px/16px system-ui; text-align:center; background:var(--internal); color:var(--paper); }
   #editor .done .item { opacity:.63; text-decoration:line-through; }
   #editor ::selection { background:var(--selection); }
   #preview { position:fixed; z-index:2; pointer-events:none; max-width:min(440px,90vw); max-height:35vh; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--ink); color:var(--paper); font:13px/1.5 system-ui; padding:7px 11px; border-radius:7px; }
   #status { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); max-width:calc(100% - 32px); padding:7px 12px; background:var(--paper); color:var(--ink); border:1px solid currentColor; border-radius:7px; font:13px/1.4 system-ui,sans-serif; }
   #status:empty { display:none; }
+  #suggestions,#link-editor { position:fixed; z-index:10; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 6px 24px #0002; border-radius:12px; padding:5px; font:14px/1.4 system-ui,sans-serif; max-width:calc(100vw - 16px); }
+  #suggestions[hidden],#link-editor[hidden] { display:none; }
+  #suggestions button { display:block; width:100%; text-align:left; padding:9px 16px; border:0; border-radius:8px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+  #suggestions button[aria-selected=true] { background:var(--selection); }
+  #link-editor { width:min(320px,calc(100vw - 16px)); padding:12px; display:grid; gap:7px; }
+  #link-editor label { font-size:12px; opacity:.7; }
+  #link-editor input { font:16px system-ui; color:inherit; background:transparent; border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:7px; padding:7px; min-width:0; width:100%; }
+  #link-editor div { display:flex; justify-content:flex-end; gap:8px; }
+  #link-editor button { border:0; border-radius:999px; padding:7px 13px; background:transparent; color:inherit; font:inherit; cursor:pointer; }
+  #link-editor button[type=submit] { background:var(--internal); color:var(--paper); }
 </style>
 </head>
 <body>
 <main>
   <div id="editor"></div>
   <div id="preview" hidden></div>
+  <div id="suggestions" role="listbox" aria-label="Search destinations" hidden></div>
+  <form id="link-editor" hidden>
+    <label for="link-label">Label</label><input id="link-label" name="label" required>
+    <label for="link-value">URL</label><input id="link-value" name="url" type="url" required>
+    <div><button type="button">Cancel</button><button type="submit">Save</button></div>
+  </form>
   <div id="status" role="status" aria-live="polite"></div>
 </main>
 <script type="module" src="../notebook/main.mjs"></script>

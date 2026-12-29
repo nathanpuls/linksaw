@@ -1,3 +1,5 @@
+import {searchAddress} from "./searches.mjs";
+
 const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w/@#-])#[a-z0-9][a-z0-9_-]{0,79}(?![\w-])/gi;
 
 function trimUrl(text) {
@@ -24,34 +26,64 @@ export function namedValue(text) {
   const i = text.indexOf("=");
   if (i < 1 || i === text.length-1 || /[\s=]/.test(text[i-1]+text[i+1])) return null;
   const label = text.slice(0,i);
-  if (/^(?:[\s/#]|- )|[:/?&<>]/.test(label) || webAddress(label)) return null;
   const value = text.slice(i+1);
+  if (/^(?:[\s/#@]|- )|[:/?&<>]/.test(label) || (webAddress(label) && !webAddress(value))) return null;
   return {label, value, href:webAddress(value)};
 }
 
-export function formatLine(text, from, mark) {
-  const search = /^(\s*)\/(?!\/)(.*)$/.exec(text);
-  if (search && search[2].trim()) {
-    const url = new URL("https://www.google.com/search");
-    url.searchParams.set("q", search[2].trim());
-    mark("link search", from + search[1].length, from+text.length, url.href);
-    return;
+
+export function prefixOf(text) {
+  let offset=0, heading=null, task=null;
+  // A heading and a checkbox are independent, e.g. "# - Call" or "- # Call".
+  for(let i=0;i<2;i++) {
+    const rest=text.slice(offset);
+    const h=!heading && /^(#{1,2})[ \t]/.exec(rest);
+    const t=!task && /^- (?:\[([ xX])\](?=\s|$))?/.exec(rest);
+    if(h) {
+      heading={start:offset,end:offset+h[0].length,style:h[1].length===1?"heading":"subheading"};
+      offset=heading.end;
+    } else if(t) {
+      const end=offset+(t[1]===undefined?1:5);
+      task={start:offset,end,done:/x/i.test(t[1]||"")};
+      offset=end+(/\s/.test(text[end]||"")?1:0);
+    } else break;
   }
-  const heading = /^(#{1,2})[ \t]/.exec(text);
-  const task = /^- \[([ xX])\](?=\s|$)/.exec(text);
-  let prefix = 0;
-  if (heading) {
-    mark(heading[1].length===1 ? "heading" : "subheading",from,from);
-    prefix = heading[0].length;
-    mark("syntax", from, from+prefix);
-  } else if (task) {
-    prefix = 5;
-    mark(task[1] === " " ? "todo" : "done",from,from);
-    mark("task",from,from+5,"toggle");
-    if (text.length > 5) mark("item",from+5,from+text.length);
-  } else if (text.startsWith("- ")) {
-    mark("bullet",from,from+1);
-    prefix = 1;
+  return {offset,heading,task};
+}
+
+export function compactLabel(url) {
+  try {
+    const host=new URL(url).hostname.replace(/^www\./i,"");
+    return host || url;
+  } catch { return url; }
+}
+
+export function linePair(text) {
+  const prefix=prefixOf(text);
+  const pair=namedValue(text.slice(prefix.offset));
+  return pair ? {...pair,offset:prefix.offset} : null;
+}
+
+export function formatLine(text, from, mark, {skipBody=false}={}) {
+  const {offset:prefix,heading,task}=prefixOf(text);
+  if(heading) {
+    mark(heading.style,from,from);
+    mark("syntax",from+heading.start,from+heading.end);
+  }
+  if(task) {
+    mark(task.done?"done":"todo",from,from);
+    mark("task",from+task.start,from+task.end,"toggle");
+    if(text.length>prefix) mark("item",from+prefix,from+text.length);
+  }
+  if(skipBody) return;
+  const body=text.slice(prefix);
+  const command=/^(\s*)@([a-z][\w-]*)\s+(.+)$/i.exec(body);
+  const slash=/^(\s*)\/(?!\/)(.*)$/.exec(body);
+  const destination=command ? searchAddress(command[2],command[3]) : slash ? searchAddress("Google",slash[2]) : null;
+  if(destination) {
+    const indentation=(command||slash)[1].length;
+    mark("link search",from+prefix+indentation,from+text.length,destination);
+    return;
   }
 
   function links(chunk, offset) {
@@ -59,18 +91,34 @@ export function formatLine(text, from, mark) {
       const page = m[0].startsWith("#");
       const label = page ? m[0] : trimUrl(m[0]);
       const dest = page ? label : webAddress(label);
-      if (dest) mark(page ? "link page" : "link",offset+m.index,offset+m.index+label.length,dest);
+      if(!dest) continue;
+      if(!page && label.length>55) {
+        mark("compact",offset+m.index,offset+m.index+label.length,dest,{label:compactLabel(dest),value:label,href:dest});
+      } else mark(page?"link page":"link",offset+m.index,offset+m.index+label.length,dest);
     }
   }
-  let last = prefix;
-  for (const m of text.matchAll(/(?<!\*)(\*\*?)(?![\s*])([^*\n]*?[^\s*])\1(?!\*)/g)) {
-    links(text.slice(last,m.index),from+last);
-    const start = from+m.index, inner = start+m[1].length, end = inner+m[2].length;
-    mark("syntax",start,inner);
-    mark(m[1].length===2 ? "strong" : "em",inner,end);
-    links(m[2],inner);
-    mark("syntax",end,end+m[1].length);
-    last = m.index+m[0].length;
+  function emphasis(chunk, offset) {
+    let last=0;
+    for(const m of chunk.matchAll(/(?<!\*)(\*\*?)(?![\s*])([^*\n]*?[^\s*])\1(?!\*)/g)) {
+      links(chunk.slice(last,m.index),offset+last);
+      const start=offset+m.index,inner=start+m[1].length,end=inner+m[2].length;
+      mark("syntax",start,inner);
+      mark(m[1].length===2?"strong":"em",inner,end);
+      links(m[2],inner);
+      mark("syntax",end,end+m[1].length);
+      last=m.index+m[0].length;
+    }
+    links(chunk.slice(last),offset+last);
   }
-  links(text.slice(last),from+last);
+  // Internal representation of renamed links in prose. Users needn't type this.
+  let last=0;
+  for(const m of body.matchAll(/\[((?:\\.|[^\]\\])+)\]\((\S+?)\)(?=$|\s|[.,;!?])/g)) {
+    const href=webAddress(m[2]);
+    if(!href) continue;
+    emphasis(body.slice(last,m.index),from+prefix+last);
+    const start=from+prefix+m.index;
+    mark("compact",start,start+m[0].length,href,{label:m[1].replace(/\\([\\\]])/g,"$1"),value:m[2],href});
+    last=m.index+m[0].length;
+  }
+  emphasis(body.slice(last),from+prefix+last);
 }

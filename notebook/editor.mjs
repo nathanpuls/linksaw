@@ -1,7 +1,8 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline} from "@codemirror/commands";
-import {namedValue, formatLine} from "./format.mjs";
+import {linePair, prefixOf, formatLine, webAddress, compactLabel} from "./format.mjs";
+import {SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
 const revise = StateEffect.define();
@@ -23,13 +24,35 @@ class Label extends WidgetType {
   }
 }
 
+class Task extends WidgetType {
+  constructor(source, from) { super(); this.source=source; this.from=from; }
+  eq(other) { return other.source===this.source && other.from===this.from; }
+  toDOM() {
+    const box=document.createElement("span");
+    box.className="task";
+    box.dataset.start=String(this.from);
+    box.textContent=this.source;
+    box.setAttribute("role","checkbox");
+    box.setAttribute("aria-checked",String(/\[x\]/i.test(this.source)));
+    box.setAttribute("aria-label","Complete task");
+    return box;
+  }
+}
+
 // Text, clipboard selections, undo and shared snapshots always use the source.
 // Replacement widgets affect only how completed name=value lines are displayed.
 function format(doc, editing = -1, revising = false) {
   const marks = [], replacements = [], actions = new Map();
-  function mark(style, start, end, dest) {
+  function mark(style, start, end, dest, pair) {
     if (start === end) {
       marks.push(Decoration.line({class:style}).range(start));
+      return;
+    }
+    if(style==="task" || style==="compact") {
+      const widget=style==="task"?new Task(doc.sliceString(start,end),start):new Label(pair,start);
+      const range=Decoration.replace({widget}).range(start,end);
+      marks.push(range); replacements.push(range);
+      actions.set(start,{start,end,dest,style,pair,inline:style==="compact"});
       return;
     }
     const attributes = {};
@@ -42,13 +65,16 @@ function format(doc, editing = -1, revising = false) {
   }
   for (let n=1;n<=doc.lines;n++) {
     const {text,from,to} = doc.line(n);
-    const pair = namedValue(text);
+    const pair = linePair(text);
     if (!pair) formatLine(text,from,mark);
-    else if (editing !== from) {
-      const range = Decoration.replace({widget:new Label(pair,from)}).range(from,to);
-      replacements.push(range);
-      marks.push(range);
-      actions.set(from,{start:from,end:to,pair});
+    else {
+      formatLine(text,from,mark,{skipBody:true});
+      if(editing!==from) {
+        const start=from+pair.offset;
+        const range=Decoration.replace({widget:new Label(pair,start)}).range(start,to);
+        replacements.push(range); marks.push(range);
+        actions.set(start,{start,end:to,pair,lineStart:from});
+      }
     }
   }
   return {editing,revising,actions,decorations:Decoration.set(marks,true),atoms:Decoration.set(replacements)};
@@ -82,17 +108,22 @@ export function createEditor({go,change,flash}) {
   const parent = document.querySelector("#editor");
   const preview = document.querySelector("#preview");
   const pages = new Map();
-  let view, pointer, hovered;
+  const suggestions=document.querySelector("#suggestions");
+  const popup=document.querySelector("#link-editor");
+  const labelInput=popup.querySelector("[name=label]");
+  const urlInput=popup.querySelector("[name=url]");
+  let view, pointer, hovered, holdTimer, held=false, popupAction=null, suggestion=null, selected=0;
   function hide() { preview.hidden = true; hovered = null; }
   function actionAt(target) {
-    const node = target.closest("[data-start]");
+    const node = target?.closest?.("[data-start]");
     return node && view.state.field(layout).actions.get(Number(node.dataset.start));
   }
   function reveal(action) {
+    if(action.inline) return showLinkEditor(action);
     hide();
     view.focus();
     view.dispatch({
-      effects:revise.of(action.start),
+      effects:revise.of(action.lineStart??action.start),
       selection:{anchor:action.start+action.pair.label.length+1,head:action.end},
       scrollIntoView:true,
     });
@@ -111,24 +142,26 @@ export function createEditor({go,change,flash}) {
         navigator.clipboard.writeText(pair.value).then(()=>flash("Copied"),failed);
       }
     } else if (dest === "toggle") {
-      const from = start+3;
-      view.dispatch({changes:{from,to:from+1,insert:view.state.sliceDoc(from,from+1)===" "?"x":" "},userEvent:"input.toggle"});
+      const source=view.state.sliceDoc(start,action.end);
+      const insert=/\[x\]/i.test(source)?"-":"- [x]";
+      view.dispatch({changes:{from:start,to:action.end,insert},userEvent:"input.toggle"});
     } else if (dest.startsWith("#")) go(dest.slice(1));
     else window.open(dest,"_blank","noopener,noreferrer");
   }
   function finish() {
     const start = view.state.field(layout).editing;
-    if (start < 0 || !namedValue(view.state.doc.lineAt(start).text)) return false;
+    if (start < 0 || !linePair(view.state.doc.lineAt(start).text)) return false;
     view.dispatch({effects:edit.of(-1),selection:{anchor:view.state.doc.lineAt(start).to}});
     return true;
   }
   function enter({state}) {
+    if(suggestion && !isMobile()) return chooseSuggestion();
     const pos = state.selection.main;
     const line = state.doc.lineAt(pos.head);
     const data = state.field(layout);
-    const mobile = matchMedia("(pointer:coarse)").matches;
+    const mobile = isMobile();
     if (!mobile && data.revising && finish()) return true;
-    if (line.from === data.editing && namedValue(line.text) && (pos.empty || (mobile && data.revising))) {
+    if (line.from === data.editing && linePair(line.text) && (pos.empty || (mobile && data.revising))) {
       view.dispatch({changes:{from:line.to,insert:"\n"},selection:{anchor:line.to+1},
         effects:edit.of(-1),userEvent:"input.complete",scrollIntoView:true});
       return true;
@@ -146,26 +179,144 @@ export function createEditor({go,change,flash}) {
     const pos = view.state.selection.main.head;
     return Array.from(view.state.field(layout).actions.values()).find(a=>a.start<=pos && pos<=a.end);
   }
+  function isMobile() { return matchMedia("(pointer:coarse)").matches; }
+  function positionBox(box,rect) {
+    if(!rect) rect={left:16,top:32,bottom:52};
+    const w=box.offsetWidth||220,h=box.offsetHeight||120;
+    const height=window.visualViewport?.height||innerHeight;
+    box.style.left=Math.max(8,Math.min(rect.left,innerWidth-w-8))+"px";
+    box.style.top=Math.max(8,rect.bottom+h+8<height?rect.bottom+6:rect.top-h-6)+"px";
+  }
+  function hideSuggestions() { suggestion=null; selected=0; suggestions.hidden=true; }
+  function renderSuggestions(v) {
+    if(!v.hasFocus && !isMobile()) return hideSuggestions();
+    const {head,empty}=v.state.selection.main;
+    const line=v.state.doc.lineAt(head);
+    const match=empty && /^\s*@([a-z0-9_-]*)$/i.exec(line.text.slice(prefixOf(line.text).offset,head-line.from));
+    if(!match) return hideSuggestions();
+    const term=match[1].toLowerCase();
+    const names=Object.keys(SEARCHES).filter(name=>name.toLowerCase().startsWith(term));
+    if(!names.length) return hideSuggestions();
+    const start=head-match[1].length-1;
+    if(!suggestion || suggestion.start!==start || suggestion.head!==head) selected=0;
+    suggestion={start,head,names};
+    selected=Math.min(selected,names.length-1);
+    suggestions.replaceChildren(...names.map((name,i)=>{
+      const button=document.createElement("button");
+      button.type="button"; button.textContent="@"+name;
+      button.setAttribute("role","option");
+      button.setAttribute("aria-selected",String(i===selected));
+      button.addEventListener("pointerdown",e=>e.preventDefault());
+      button.addEventListener("click",()=>chooseSuggestion(i));
+      return button;
+    }));
+    suggestions.hidden=false;
+    let rect;
+    try { rect=v.coordsAtPos(head); } catch {}
+    positionBox(suggestions,rect);
+  }
+  function chooseSuggestion(i=selected) {
+    if(!suggestion) return false;
+    const {start,head,names}=suggestion, insert="@"+names[i]+" ";
+    hideSuggestions();
+    view.dispatch({changes:{from:start,to:head,insert},selection:{anchor:start+insert.length},userEvent:"input.complete"});
+    view.focus();
+    return true;
+  }
+  function stepSuggestion(delta) {
+    if(!suggestion) return false;
+    selected=(selected+delta+suggestion.names.length)%suggestion.names.length;
+    renderSuggestions(view); return true;
+  }
+  function linkPair(action) {
+    if(action.pair) return action.pair;
+    if(action.dest && !action.dest.startsWith("#") && action.style!=="link search" && action.dest!=="toggle") {
+      const value=view.state.sliceDoc(action.start,action.end);
+      return {label:compactLabel(action.dest),value,href:action.dest};
+    }
+    return null;
+  }
+  function closeLinkEditor() { popup.hidden=true; popupAction=null; }
+  function showLinkEditor(action) {
+    const pair=linkPair(action);
+    if(!pair)return;
+    hide(); hideSuggestions();
+    popupAction={...action,pair,original:view.state.sliceDoc(action.start,action.end)};
+    labelInput.value=pair.label; urlInput.value=pair.value;
+    urlInput.type="text";
+    urlInput.inputMode=pair.href?"url":"text";
+    urlInput.setCustomValidity("");
+    popup.querySelector("label[for=link-value]").textContent=pair.href?"URL":"Value";
+    popup.hidden=false;
+    let rect;
+    try { rect=view.coordsAtPos(action.start); } catch {}
+    positionBox(popup,rect);
+    // A tap can focus the fields on iOS even when Safari suppresses programmatic focus.
+    labelInput.focus();
+  }
+  popup.addEventListener("submit",event=>{
+    event.preventDefault();
+    if(!popupAction)return;
+    const {start,end,pair,original}=popupAction;
+    if(view.state.sliceDoc(start,end)!==original) {closeLinkEditor();return;}
+    const label=labelInput.value.trim().replace(/[\r\n]+/g," ");
+    const value=urlInput.value.trim();
+    const href=webAddress(value);
+    if(!label || !value || (pair.href&&!href)) {urlInput.setCustomValidity("Enter a valid web address.");urlInput.reportValidity();return;}
+    urlInput.setCustomValidity("");
+    const line=view.state.doc.lineAt(start);
+    const prefix=prefixOf(line.text);
+    const wholeLine=start===line.from+prefix.offset && end===line.to;
+    const asNamed=label+"="+value;
+    const insert=wholeLine&&linePair(asNamed)?.value===value?asNamed:href?"["+label.replace(/[\\\]]/g,"\\$&")+"]("+value+")":asNamed;
+    closeLinkEditor();
+    view.dispatch({changes:{from:start,to:end,insert},selection:{anchor:start+insert.length},effects:edit.of(-1),userEvent:"input.complete"});
+    view.focus();
+  });
+  urlInput.addEventListener("input",()=>urlInput.setCustomValidity(""));
+  popup.querySelector("[type=button]").addEventListener("click",closeLinkEditor);
+  popup.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();closeLinkEditor();view.focus();}});
+  document.addEventListener("pointerdown",e=>{if(!popup.hidden&&!popup.contains(e.target))closeLinkEditor();});
+  function smartPaste(event,v) {
+    const value=event.clipboardData?.getData("text/plain")?.trim();
+    if(!value || !webAddress(value)) return false;
+    const {from,to}=v.state.selection.main;
+    const line=v.state.doc.lineAt(from), prefix=prefixOf(line.text);
+    if(to!==line.to || from!==line.from+prefix.offset) return false;
+    const selected=v.state.sliceDoc(from,to).trim();
+    const label=selected&&!webAddress(selected)?selected:compactLabel(webAddress(value));
+    const insert=label+"="+value;
+    if(linePair(insert)?.value!==value) return false;
+    event.preventDefault();
+    v.dispatch({changes:{from,to,insert},selection:{anchor:from+insert.length},effects:edit.of(-1),userEvent:"input.paste"});
+    return true;
+  }
   const keys = [
+    {key:"ArrowDown",run:()=>stepSuggestion(1)},
+    {key:"ArrowUp",run:()=>stepSuggestion(-1)},
+    {key:"Tab",run:()=>chooseSuggestion()},
     {key:"Enter",run:enter},
     {key:"Shift-Enter",run:insertNewline},
-    {key:"Escape",run:finish},
+    {key:"Escape",run:()=>{if(suggestion){hideSuggestions();return true;}return finish();}},
     {key:"Mod-Enter",run:()=>{const a=currentAction(); if(!a)return false;activate(a);return true;}},
-    {key:"Alt-Enter",run:()=>{const a=currentAction(); if(!a?.pair)return false;reveal(a);return true;}},
+    {key:"Alt-Enter",run:()=>{const a=currentAction(); if(!a || !linkPair(a))return false;if(a.pair&&!a.inline)reveal(a);else showLinkEditor(a);return true;}},
   ];
   function stateFor(name,text,anchor=text.length) {
     return EditorState.create({doc:text,selection:{anchor},extensions:[
       history(),layout,EditorView.lineWrapping,
       EditorView.contentAttributes.of({"aria-label":"Linksaw — "+name,spellcheck:"false",autocapitalize:"off",autocomplete:"off"}),
       keymap.of([...keys,...historyKeymap,...defaultKeymap]),
+      EditorView.domEventHandlers({paste:smartPaste}),
       EditorView.updateListener.of(update=>{
-        if (update.docChanged || update.selectionSet) hide();
+        if (update.docChanged || update.selectionSet) {hide();renderSuggestions(update.view);}
         pages.set(name,update.state);
         if (update.docChanged) change(update.state.doc.toString());
       }),
     ]});
   }
   parent.addEventListener("pointermove",event=>{
+    if(pointer&&Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>8)clearTimeout(holdTimer);
+    if(isMobile())return;
     const action = actionAt(event.target);
     if (!action?.pair) return hide();
     if (hovered === action) return;
@@ -185,14 +336,27 @@ export function createEditor({go,change,flash}) {
     if (event.button === 0 && actionAt(event.target)?.pair) event.preventDefault();
   },true);
   parent.addEventListener("pointerdown",event=>{
-    pointer = {x:event.clientX,y:event.clientY,action:actionAt(event.target)};
+    clearTimeout(holdTimer); held=false;
+    pointer={x:event.clientX,y:event.clientY,action:actionAt(event.target)};
+    if((event.pointerType==="touch"||isMobile()) && pointer.action && linkPair(pointer.action)) {
+      holdTimer=setTimeout(()=>{held=true;showLinkEditor(pointer.action);},480);
+    }
   },true);
+  parent.addEventListener("pointerup",()=>clearTimeout(holdTimer),true);
+  parent.addEventListener("pointercancel",()=>{clearTimeout(holdTimer);pointer=null;},true);
+  parent.addEventListener("contextmenu",event=>{
+    const action=actionAt(event.target);
+    if(isMobile()&&action&&linkPair(action)){event.preventDefault();clearTimeout(holdTimer);held=true;showLinkEditor(action);}
+  });
   parent.addEventListener("click",event=>{
     const down = pointer;
     pointer = null;
+    clearTimeout(holdTimer);
+    if(held){held=false;event.preventDefault();return;}
     if (!down?.action || event.shiftKey || Math.hypot(event.clientX-down.x,event.clientY-down.y)>6) return;
     if (event.altKey) {
-      if (down.action.pair) reveal(down.action);
+      if(down.action.pair&&!down.action.inline) reveal(down.action);
+      else if(linkPair(down.action)) showLinkEditor(down.action);
       return;
     }
     if (down.action.pair || view.state.selection.main.empty) activate(down.action);
@@ -200,7 +364,7 @@ export function createEditor({go,change,flash}) {
   parent.addEventListener("focusout",()=>{hide();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
   return {
     show(name,text) {
-      hide();
+      hide(); hideSuggestions(); closeLinkEditor();
       parent.inert = false;
       const previous = pages.get(name);
       const state = previous?.doc.toString()===text ? previous : stateFor(name,text);

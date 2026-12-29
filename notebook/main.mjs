@@ -2,7 +2,7 @@ import {createEditor} from "./editor.mjs";
 
 const KEY = "linksaw.notebook.v1";
 const NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
-const WELCOME = `Welcome to Linksaw.
+const oldWelcome = `Welcome to Linksaw.
 
 Just type. Your notes save automatically in this browser.
 
@@ -16,14 +16,32 @@ Write gmail.com, youtube.com, or any web address to make a clickable link. Alt/O
 Select all and delete this note to start fresh.`;
 
 // Upgrade only the untouched starter note, preserving personal edits.
-const previousWelcome = WELCOME.replace(/Type #news[^]*?Chicago/, "Type /news on its own line and press Enter to create or open a page. Click a page link to revisit it, or use /home to return.");
+const previousWelcome = oldWelcome.replace(/Type #news[^]*?Chicago/, "Type /news on its own line and press Enter to create or open a page. Click a page link to revisit it, or use /home to return.");
 const legacyWelcome = previousWelcome.replace("Linksaw", "LinkSaw").replace(
   "Select all and delete", "To share a snapshot of all your pages, press Ctrl/⌘ + Shift + Enter and copy the address. Anyone with that URL can read its contents.\n\nSelect all and delete"
 );
 
+const WELCOME = `Welcome to Linksaw.
+
+Just type. Your notes save automatically in this browser.
+
+# Heading
+#news links to a page. Tap it to create or open that page.
+- Type a dash and a space for a task; tap the box to check it off.
+
+@Google best pizza in Chicago
+Type @ to choose a search shortcut. Click the search to run it.
+
+Paste a URL to create a compact link. Option-click on desktop or press and hold on mobile to edit its label and address.
+
+Select all and delete this note to start fresh.`;
+
 const status = document.getElementById("status");
 let notebook = Object.create(null), current = "home", timer, routing = 0;
 let storageWarning = "";
+let snapshotId = null, initialized = false;
+const snapshotKey=id=>KEY+".snapshot."+id;
+const historyEntry=()=>({localPage:true,snapshotId});
 
 function flash(message, persistent = false) {
   clearTimeout(timer);
@@ -39,13 +57,14 @@ function normalize(data) {
     result[name] = value;
   }
   if (!Object.hasOwn(result, "home")) result.home = "";
-  if (result.home === previousWelcome || result.home === legacyWelcome) result.home = WELCOME;
+  if (result.home === oldWelcome || result.home === previousWelcome || result.home === legacyWelcome) result.home = WELCOME;
   return result;
 }
 
 function persist() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(notebook));
+    if(snapshotId) sessionStorage.setItem(snapshotKey(snapshotId),JSON.stringify(notebook));
+    else localStorage.setItem(KEY, JSON.stringify(notebook));
     if (storageWarning) { storageWarning = ""; status.textContent = ""; }
   } catch {
     storageWarning = "Unable to save locally. Keep this tab open or copy the address.";
@@ -66,7 +85,7 @@ function load() {
 
 function go(name) {
   if (!NAME.test(name) || name === current) return;
-  history.pushState({localPage:true}, "", "#" + encodeURIComponent(name));
+  history.pushState(historyEntry(), "", "#" + encodeURIComponent(name));
   show(name);
 }
 
@@ -118,21 +137,30 @@ async function route() {
   const {name,snapshot} = parseRoute();
   clearTimeout(addressTimer);
   ++revision;
-  // Back and Forward select pages without importing outdated copies of the notebook.
-  if(snapshot && !(history.state?.localPage && storageWarning === "")) {
+  // A shared snapshot is its own notebook. Opening it in another tab must
+  // never replace the sender's local whiteboard or its open tabs.
+  const entry=history.state;
+  const nextId=entry?.localPage ? entry.snapshotId ?? null : snapshot ? (crypto.randomUUID?.() ?? Date.now().toString(36)+Math.random().toString(36).slice(2)) : null;
+  const switched=initialized && nextId!==snapshotId;
+  if(snapshot && (!entry?.localPage || (nextId && (!initialized||switched)) || (!nextId && storageWarning))) {
     editor.lock();
     try {
-      const incoming = await unpack(snapshot);
-      if(id !== routing) return;
-      // Opening a snapshot intentionally replaces the local notebook.
-      editor.reset();
-      notebook = incoming;
-      persist();
+      let incoming=null;
+      if(entry?.localPage && nextId) {
+        try { const saved=sessionStorage.getItem(snapshotKey(nextId)); if(saved)incoming=normalize(JSON.parse(saved)); } catch {}
+      }
+      incoming ??= await unpack(snapshot);
+      if(id!==routing)return;
+      editor.reset(); snapshotId=nextId; notebook=incoming; storageWarning="";
+      history.replaceState(historyEntry(),"",location.href); persist();
     } catch {
-      if(id !== routing) return;
+      if(id!==routing)return;
       flash("Could not open this snapshot; your notes are unchanged.");
     }
+  } else if(switched && nextId===null) {
+    editor.reset(); snapshotId=null; notebook=load();
   }
+  initialized=true;
   if(id === routing) show(name);
 }
 
@@ -145,7 +173,7 @@ function updateAddress() {
       const packed = await makeSnapshot();
       if (version !== revision) return;
       const hash = "#" + encodeURIComponent(current) + "?s=" + packed;
-      history.replaceState({localPage:true}, "", hash);
+      history.replaceState(historyEntry(), "", hash);
       if (location.hash !== hash) throw Error("Address too long");
     } catch {
       if (version === revision) flash("Could not update the address. Keep this tab open.", true);
@@ -164,7 +192,7 @@ const editor = createEditor({
 
 window.addEventListener("hashchange",route);
 window.addEventListener("storage",event=>{
-  if(event.key !== KEY || !event.newValue) return;
+  if(snapshotId || event.key !== KEY || !event.newValue) return;
   try {
     notebook = normalize(JSON.parse(event.newValue));
     editor.sync(current,notebook[current] ?? "");

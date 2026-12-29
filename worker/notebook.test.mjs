@@ -35,10 +35,10 @@ test("notebook formats Markdown, toggles tasks and preserves the original text o
   const text = "# News\n## Today\n- **Read** *this* #news\n- [ ] Call\n<img src=x>";
   const {editor,source,click,key} = notebook(t,text);
   for(const [selector,label] of Object.entries({
-    ".heading":"# News",".subheading":"## Today",strong:"Read",em:"this",".bullet":"-",".page":"#news"
+    ".heading":"# News",".subheading":"## Today",strong:"Read",em:"this",".task":"-",".page":"#news"
   })) assert.equal(editor.querySelector(selector).textContent,label);
   assert.equal(editor.querySelectorAll("img[src]").length,0);
-  click(editor.querySelector(".task"));
+  click(editor.querySelectorAll(".task")[1]);
   assert.equal(editor.querySelector(".done .task").textContent,"- [x]");
   key("z",{ctrlKey:true});
   assert.equal(source(),text);
@@ -109,4 +109,81 @@ test("mobile tap still opens a link and Return after revealing its value keeps t
   key("Enter");
   assert.equal(source(),text+"\n");
   assert.equal(opened.length,1);
+});
+
+test("single dash becomes a task and prefixes compose with links and emphasis", t=>{
+  const text="# Google=https://google.com\n# #ideas\n- **Call**\n# - Maps=https://maps.google.com";
+  const {editor,click,source,key,opened}=notebook(t,text);
+  assert.equal(editor.querySelector(".heading .named").textContent,"Google");
+  assert.equal(editor.querySelector(".heading .page").textContent,"#ideas");
+  assert.equal(editor.querySelector(".todo strong").textContent,"Call");
+  assert.equal(editor.querySelector(".heading.todo .named").textContent,"Maps");
+  click(editor.querySelector(".todo .task"));
+  assert.equal(source(),text.replace("- **Call**","- [x] **Call**"));
+  click(editor.querySelector(".done .task"));
+  assert.equal(source(),text);
+  click(editor.querySelector(".heading .named"));
+  assert.equal(opened[0][0],"https://google.com/");
+  key("z",{ctrlKey:true});
+});
+
+test("search commands encode only the query and mobile Return does not activate", t=>{
+  const {editor,click,key,source,opened}=notebook(t,"@Amazon a & b",{mobile:true});
+  key("Enter");
+  assert.equal(source(),"@Amazon a & b\n");
+  assert.equal(opened.length,0);
+  click(editor.querySelector(".search"));
+  assert.equal(opened[0][0],"https://www.amazon.com/s?k=a%20%26%20b");
+});
+
+test("pasting a single URL gives it a compact label and preserves its source", t=>{
+  const {editor,window,source,click,opened}=notebook(t,"");
+  const url="https://example.com/"+ "long".repeat(40)+"?q=a%20b";
+  const event=new window.Event("paste",{bubbles:true,cancelable:true});
+  Object.defineProperty(event,"clipboardData",{value:{getData:()=>url}});
+  editor.dispatchEvent(event);
+  assert.equal(source(),"example.com="+url);
+  assert.equal(editor.querySelector(".named").textContent,"example.com");
+  click(editor.querySelector(".named"));
+  assert.equal(opened[0][0],url);
+});
+
+test("mobile link editing changes the label and URL without opening the link",t=>{
+  const {editor,window,source,opened}=notebook(t,"Maps=https://example.com/",{mobile:true});
+  editor.querySelector(".named").dispatchEvent(new window.MouseEvent("contextmenu",{bubbles:true,cancelable:true}));
+  const form=window.document.querySelector("#link-editor");
+  assert.equal(form.hidden,false);
+  form.querySelector("[name=label]").value="My map";
+  form.querySelector("[name=url]").value="https://example.org/path";
+  form.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
+  assert.equal(source(),"My map=https://example.org/path");
+  assert.equal(editor.querySelector(".named").textContent,"My map");
+  assert.equal(opened.length,0);
+});
+
+test("long raw URL in prose displays compactly without changing the stored text",t=>{
+  const url="https://example.com/"+ "long".repeat(40);
+  const text="See "+url+" for details.";
+  const {editor,source,click,opened}=notebook(t,text);
+  assert.equal(editor.querySelector(".named").textContent,"example.com");
+  assert.equal(source(),text);
+  click(editor.querySelector(".named"));
+  assert.equal(opened[0][0],url);
+});
+
+test("shared snapshot opens independently and retains source notebook data",async t=>{
+  const primary=JSON.stringify({home:"Keep my own notes"});
+  const detached=JSON.stringify({home:"Another person's notes",news:"News"});
+  const data=Buffer.from(detached).toString("base64url");
+  const dom=new JSDOM(html,{url:"https://linksaw.com/#home?s=raw."+data,runScripts:"dangerously",pretendToBeVisual:true,beforeParse(w){
+    w.localStorage.setItem("linksaw.notebook.v1",primary);
+    w.matchMedia=()=>({matches:true,addListener(){},removeListener(){}});
+    w.requestAnimationFrame=()=>1;w.scrollTo=()=>{};
+    w.TextDecoder=TextDecoder;w.TextEncoder=TextEncoder;
+  }});
+  t.after(()=>dom.window.close());
+  await new Promise(r=>setTimeout(r,50));
+  assert.equal(dom.window.document.querySelector(".cm-content").textContent,"Another person's notes");
+  assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),primary);
+  assert.equal(dom.window.sessionStorage.getItem("linksaw.notebook.v1.snapshot."+dom.window.history.state.snapshotId),detached);
 });
