@@ -91,13 +91,13 @@ export function searchGroup(text) {
 }
 
 function searchTooltip(name, destination, explicit, defaultGoogle) {
-  if(defaultGoogle)return "Google Search";
+  if(defaultGoogle)return null;
   const row=getShortcuts().find(row=>row.name.toLowerCase()===name.toLowerCase());
   const builtIn=Object.keys(SEARCHES).find(key=>key.toLowerCase()===name.toLowerCase()&&row?.template===SEARCHES[key]);
   // A custom alias may have an entirely different destination. Show the
   // actual URL; for standard named searches, the visible name is sufficient.
   if(!builtIn)return destination;
-  if(explicit)return null;
+  if(explicit||builtIn==="Google")return null;
   return (builtIn==="Maps"?"Google Maps":builtIn)+" Search";
 }
 

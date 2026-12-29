@@ -450,7 +450,7 @@ test("only unclear destinations show short previews",t=>{
   const preview=window.document.querySelector("#preview");
   const hover=node=>node.dispatchEvent(new window.MouseEvent("pointermove",{bubbles:true}));
   const links=editor.querySelectorAll(".link");
-  for(const [i,wanted] of [null,null,"Google Maps Search",null,"Google Search",null,null].entries()){
+  for(const [i,wanted] of [null,null,"Google Maps Search",null,null,null,null].entries()){
     hover(links[i]);if(wanted){assert.equal(preview.textContent,wanted);assert.equal(preview.hidden,false);}else assert.equal(preview.hidden,true);
   }
   hover(editor.querySelector(".task"));assert.equal(preview.hidden,true);assert.equal(opened.length,0);
