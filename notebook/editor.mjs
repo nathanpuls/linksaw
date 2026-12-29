@@ -126,14 +126,15 @@ export function createEditor({go,change,flash}) {
     const pos = state.selection.main;
     const line = state.doc.lineAt(pos.head);
     const data = state.field(layout);
-    if (data.revising && finish()) return true;
-    if (!pos.empty) return false;
-    if (line.from === data.editing && namedValue(line.text)) {
+    const mobile = matchMedia("(pointer:coarse)").matches;
+    if (!mobile && data.revising && finish()) return true;
+    if (line.from === data.editing && namedValue(line.text) && (pos.empty || (mobile && data.revising))) {
       view.dispatch({changes:{from:line.to,insert:"\n"},selection:{anchor:line.to+1},
         effects:edit.of(-1),userEvent:"input.complete",scrollIntoView:true});
       return true;
     }
-    if (pos.head !== line.to) return false;
+    // Touch keyboards use Return for writing, not link activation.
+    if (mobile || !pos.empty || pos.head !== line.to) return false;
     const action = data.actions.get(line.from+line.text.length-line.text.trimStart().length);
     if (action && (action.style==="link search" || (action.style==="link page" && line.text.trim()===action.dest))) {
       activate(action);

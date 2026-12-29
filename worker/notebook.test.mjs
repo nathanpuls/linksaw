@@ -5,13 +5,13 @@ import { homepage } from "../scripts/build-home.mjs";
 import { namedValue } from "../notebook/format.mjs";
 
 const html = homepage();
-function notebook(t, text) {
+function notebook(t, text, {mobile=false}={}) {
   const opened = [], copied = [];
   const dom = new JSDOM(html, {
     url:"https://linksaw.com/", runScripts:"dangerously", pretendToBeVisual:true,
     beforeParse(w) {
       w.localStorage.setItem("linksaw.notebook.v1", JSON.stringify({home:text}));
-      w.matchMedia = () => ({matches:true,addListener(){},removeListener(){}});
+      w.matchMedia = query => ({matches:query === '(pointer:coarse)' ? mobile : true,addListener(){},removeListener(){}});
       w.requestAnimationFrame = () => 1; w.scrollTo = () => {};
       w.open = (...args) => opened.push(args);
       w.navigator.clipboard = {writeText: async value=>copied.push(value)};
@@ -88,4 +88,25 @@ test("named values preview, activate and reveal without losing source", t=>{
   key("Enter");
   assert.equal(editor.querySelectorAll(".named").length,2);
   assert.equal(source(),text);
+});
+
+test("mobile Return writes a newline instead of activating a search or page", t=>{
+  for(const text of ["/find cheap hosting", "#news", "https://example.com/long-link", "Map=https://example.com/"]) {
+    const {opened,key,source,window} = notebook(t,text,{mobile:true});
+    key("Enter");
+    assert.equal(source(),text+"\n",text);
+    assert.equal(opened.length,0);
+    assert.equal(window.location.hash,"");
+  }
+});
+
+test("mobile tap still opens a link and Return after revealing its value keeps the URL", t=>{
+  const text = "Map=https://example.com/";
+  const {editor,opened,key,click,source} = notebook(t,text,{mobile:true});
+  click(editor.querySelector(".named"));
+  assert.deepEqual(opened,[["https://example.com/","_blank","noopener,noreferrer"]]);
+  click(editor.querySelector(".named"),true);
+  key("Enter");
+  assert.equal(source(),text+"\n");
+  assert.equal(opened.length,1);
 });
