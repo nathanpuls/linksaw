@@ -548,7 +548,7 @@ test("search pop-up edits a query, preserves inheritance, and lets users overrid
 test("sidebar collects real section anchors, deduplicates and preserves order",t=>{
   const {window,editor,click,source}=notebook(t,"!#Projects\n#Ideas #Projects\n-**#Family**\nhttps://example.com/#fragment\n@coffee #search\nAddress=Use #value\n[example #label](https://example.com)\n#home");
   const doc=window.document,links=()=>[...doc.querySelectorAll("#page-list a")];
-  assert.deepEqual(links().map(a=>a.textContent),["Home","#Projects","#Ideas","#Family"]);
+  assert.deepEqual(links().map(a=>a.textContent),["Top","#Projects","#Ideas","#Family"]);
   assert.equal(links()[0].getAttribute("aria-current"),"page");
   click(links()[1]);assert.equal(window.location.hash,"");
   assert.equal(links()[1].getAttribute("aria-current"),"location");
@@ -565,7 +565,7 @@ test("sidebar follows edits and hides when no page links remain",t=>{
   Object.defineProperty(paste,"clipboardData",{value:{getData:type=>type==="text/plain"?"#Recipes\n#Work":""}});
   editor.dispatchEvent(paste);
   assert.equal(sidebar.hidden,false);
-  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["Home","#Recipes","#Work"]);
+  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["Top","#Recipes","#Work"]);
   button.click();assert.equal(button.getAttribute("aria-expanded"),"true");
   button.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
   assert.equal(button.getAttribute("aria-expanded"),"false");
@@ -665,9 +665,13 @@ test("separate pages remain reachable from Pages without converting or replacing
   click(doc.querySelector("[data-page=Projects]"));
   assert.equal(window.location.hash,"#Projects");
   assert.equal(editor.textContent,"Old project content");
+  assert.equal(doc.querySelector("[data-top]"),null);
+  assert.equal(doc.querySelector("[data-page=home]").textContent,"Whiteboard");
   click(doc.querySelector("[data-page=Orphan]"));
   assert.equal(editor.textContent,"Unlinked page");
   assert.equal(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")).Projects,"Old project content");
+  click(doc.querySelector("[data-page=home]"));
+  assert.equal(doc.querySelector("[data-top]").textContent,"Top");
 });
 
 

@@ -136,7 +136,11 @@ function updateMenu() {
   // Preserve access to previous separate pages, including unlinked notes.
   const legacy=Object.keys(notebook).filter(name=>name!=="home"&&(notebook[name].trim()||name===current));
   if(activeAnchor&&!sections.some(a=>a.name===activeAnchor))activeAnchor=null;
-  const rows=sections.length||legacy.length?[{type:"home",name:"home"},...sections.map(a=>({type:"anchor",name:a.name})),...(legacy.length?[{type:"label",name:"Pages"},...legacy.map(name=>({type:"page",name}))]:[])]:[];
+  const rows=[
+    ...(sections.length?[{type:"top",name:current}]:[]),
+    ...sections.map(a=>({type:"anchor",name:a.name})),
+    ...(legacy.length?[{type:"label",name:"Pages"},...(current!=="home"?[{type:"home",name:"home"}]:[]),...legacy.map(name=>({type:"page",name}))]:[])
+  ];
   sidebar.hidden=!rows.length;
   document.body.classList.toggle("has-page-menu",!!rows.length);
   if(!rows.length)closeMenu();
@@ -146,12 +150,12 @@ function updateMenu() {
       if(type==="label"){const label=document.createElement("div");label.className="legacy-page-label";label.textContent=name;return label;}
       const link=document.createElement("a");
       link.href=type==="anchor"?"#"+encodeURIComponent(current)+"?a="+encodeURIComponent(name):"#"+encodeURIComponent(name);
-      if(type==="anchor")link.dataset.anchor=name;else link.dataset.page=name;
-      link.textContent=type==="home"?"Home":type==="anchor"?"#"+name:name;
+      if(type==="anchor")link.dataset.anchor=name;else if(type==="top")link.dataset.top="";else link.dataset.page=name;
+      link.textContent=type==="top"?"Top":type==="home"?"Whiteboard":type==="anchor"?"#"+name:name;
       link.addEventListener("click",event=>{
         event.preventDefault();closeMenu();
         if(type==="anchor")jump(name);
-        else if(type==="home"&&current==="home"){activeAnchor=null;editor.jumpTo(0);updateMenu();updateAddress();}
+        else if(type==="top"){activeAnchor=null;editor.jumpTo(0);updateMenu();updateAddress();}
         else go(name);
       });
       return link;
@@ -159,7 +163,7 @@ function updateMenu() {
   }
   for(const link of pageList.querySelectorAll("a")){
     if(link.dataset.anchor===activeAnchor)link.setAttribute("aria-current","location");
-    else if(!activeAnchor&&link.dataset.page===current)link.setAttribute("aria-current","page");
+    else if(!activeAnchor&&(link.hasAttribute("data-top")||link.dataset.page===current))link.setAttribute("aria-current","page");
     else link.removeAttribute("aria-current");
   }
 }
