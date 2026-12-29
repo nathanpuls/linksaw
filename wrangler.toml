@@ -108,3 +108,10 @@ migrations_dir = "worker/migrations"
 [[r2_buckets]]
 binding = "HOMEPAGE"
 bucket_name = "linksaw-homepage"
+
+[[ratelimits]]
+name = "TITLE_PREVIEW_LIMIT"
+namespace_id = "19706071"
+  [ratelimits.simple]
+  limit = 30
+  period = 60

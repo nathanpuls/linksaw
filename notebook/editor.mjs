@@ -1,7 +1,7 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess} from "@codemirror/commands";
-import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, youtubeTitle, titledVideoLink} from "./format.mjs";
+import {linePair, prefixOf, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink} from "./format.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -451,15 +451,15 @@ export function createEditor({go,change,flash}) {
       pending.to=update.changes.mapPos(pending.to,-1);
     }
   }
-  async function enrichVideo(v,from,insert,value,id) {
+  async function enrichTitle(v,from,insert,value) {
     const pending={from,to:from+insert.length};
     pendingTitles.add(pending);
-    const title=await youtubeTitle(id);
+    const title=await pastedLinkTitle(value);
     if(!pendingTitles.delete(pending) || !title || v!==view)return;
     const line=v.state.doc.lineAt(pending.from);
     if(line.to!==pending.to || line.from+prefixOf(line.text).offset!==pending.from || v.state.sliceDoc(pending.from,pending.to)!==insert)return;
     if(!popup.hidden || !searchPopup.hidden)return;
-    const replacement=titledVideoLink(title,value);
+    const replacement=titledLink(title,value);
     if(!replacement || replacement===insert)return;
     // Replace just the label/link representation, without selecting it or
     // stealing focus when the user has already started writing another line.
@@ -498,7 +498,7 @@ export function createEditor({go,change,flash}) {
     if(linePair(insert)?.value!==value) return false;
     event.preventDefault();
     v.dispatch({changes:{from,to,insert},selection:{anchor:from+insert.length},effects:edit.of(-1),userEvent:"input.paste"});
-    if(videoId)void enrichVideo(v,from,insert,value,videoId);
+    if(!explicitLabel)void enrichTitle(v,from,insert,value);
     return true;
   }
   const keys = [

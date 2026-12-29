@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { homepage } from "../scripts/build-home.mjs";
 import { migrateNote, migrateV2Note } from "../notebook/migrate.mjs";
-import { namedValue, youtubeVideoId } from "../notebook/format.mjs";
+import { namedValue, youtubeVideoId, compactLabel } from "../notebook/format.mjs";
 
 const html = homepage();
 function notebook(t, text, {mobile=false,fetch}={}) {
@@ -615,4 +615,20 @@ test("failed YouTube lookup keeps the original link, manual edit and deleted lin
   key("a",{ctrlKey:true});key("Backspace");paste();key("a",{ctrlKey:true});key("Backspace");
   resolve({ok:true,json:async()=>({title:"Do not resurrect"})});
   await new Promise(r=>setTimeout(r,0));assert.equal(source(),"");
+});
+
+test("public article title lookup and Amazon URL slug share the paste flow",async t=>{
+  let resolve,request;
+  const fetch=(url,options)=>{request={url,options};return new Promise(r=>resolve=r);};
+  const {editor,window,source,key,click,opened}=notebook(t,"",{fetch});
+  const url="https://news.example.com/a-story?utm_source=abc";
+  const event=new window.Event("paste",{bubbles:true,cancelable:true});
+  Object.defineProperty(event,"clipboardData",{value:{getData:type=>type==="text/plain"?url:""}});
+  editor.dispatchEvent(event);assert.equal(request.url,"/title-preview");
+  assert.deepEqual(JSON.parse(request.options.body),{url:"https://news.example.com/a-story"});
+  key("Enter");resolve({ok:true,json:async()=>({title:"A better title: Our big story"})});
+  await new Promise(r=>setTimeout(r,0));
+  assert.equal(editor.querySelector(".named").textContent,"A better title: Our big story");
+  click(editor.querySelector(".named"));assert.equal(opened[0][0],url);
+  assert.equal(compactLabel("https://www.amazon.com/Compact-Travel-Mug/dp/B0ABCDEF12/ref=sr_1"),"Compact Travel Mug");
 });

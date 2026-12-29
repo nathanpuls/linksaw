@@ -1,4 +1,5 @@
 import { authUrl, cookieValue, escapeHtml, nowSeconds, randomToken, sha256Base64Url, shareToken, validSnippet, webSessionCookie } from "./lib.mjs";
+import {handleTitlePreview} from "./title-preview.mjs";
 import { markdownToSafeHtml } from "../web/app/markdown.js";
 
 const allowedOrigins = new Set(["https://linksaw.com", "https://vanilla.linksaw.com", "https://react-preview.linksaw.com", "http://localhost:5173", "http://127.0.0.1:5173", "http://127.0.0.1:4173", "http://127.0.0.1:1420", "tauri://localhost", "http://tauri.localhost"]);
@@ -316,6 +317,7 @@ async function reactAppShell(request, env) {
 
 export async function handle(request, env) {
   const url = new URL(request.url);
+  if(url.hostname==="linksaw.com" && url.pathname==="/title-preview")return handleTitlePreview(request,env);
   const configuredOrigin = (env.APP_ORIGIN || "https://linksaw.com").replace(/\/$/, "");
   const configuredHost = new URL(configuredOrigin).hostname;
   const cookieDomain = env.SESSION_COOKIE_DOMAIN === "host-only" ? "" : (env.SESSION_COOKIE_DOMAIN || "linksaw.com");

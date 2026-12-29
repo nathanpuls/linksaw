@@ -1,3 +1,4 @@
+import {previewAddress} from "./preview-url.mjs";
 import {searchAddress, legacyGoogle, getShortcuts, SEARCHES} from "./searches.mjs";
 
 const LINK = /https?:\/\/[^\s<>"']+|(?<![\w@./#-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?::\d{1,5})?(?:[/?#][^\s<>"']*)?|(?<![\w/@#-])#[a-z0-9][a-z0-9_-]{0,79}(?![\w-])/gi;
@@ -61,6 +62,13 @@ export function compactLabel(url) {
   try {
     const parsed=new URL(url),host=parsed.hostname.replace(/^www\./i,"");
     const segments=parsed.pathname.split("/").filter(Boolean);
+    const amazon=/(?:^|\.)amazon\.(?:com|co\.uk|ca|de|fr|it|es|com\.au|co\.jp|in)$/i.test(host);
+    const dp=segments.indexOf("dp");
+    // Amazon's human-readable product slug comes BEFORE the ASIN.
+    if(amazon && dp>0){
+      const product=safeLinkLabel(decodeURIComponent(segments[dp-1]).replace(/[-_]+/g," "));
+      if(product)return product.charAt(0).toUpperCase()+product.slice(1);
+    }
     let slug=decodeURIComponent(segments.at(-1)??"");
     if(/^(search|results)$/i.test(slug) || /(^|\.)amazon\.com$/i.test(host)&&slug==="s"){
       const query=parsed.searchParams.get("q")??parsed.searchParams.get("search_query")??parsed.searchParams.get("query")??parsed.searchParams.get("k");
@@ -216,7 +224,7 @@ export async function youtubeTitle(id) {
   }catch{return null;}
 }
 
-export function titledVideoLink(title,value) {
+export function titledLink(title,value) {
   const label=String(title).replace(/\s+/g," ").trim();
   const named=label+"="+value;
   if(linePair(named)?.value===value && linePair(named)?.label===label)return named;
@@ -224,4 +232,17 @@ export function titledVideoLink(title,value) {
   if(!/[()]/.test(value))return "["+label.replace(/[\\\]]/g,"\\$&")+"]("+value+")";
   const fallback=safeLinkLabel(label);
   return fallback && linePair(fallback+"="+value)?.value===value?fallback+"="+value:null;
+}
+
+export async function pastedLinkTitle(value) {
+  const address=webAddress(value), id=youtubeVideoId(address);
+  if(id)return youtubeTitle(id);
+  const url=previewAddress(address);
+  if(!url)return null;
+  try{
+    const response=await fetch("/title-preview",{method:"POST",credentials:"omit",referrerPolicy:"no-referrer",headers:{"Content-Type":"application/json"},body:JSON.stringify({url}),signal:AbortSignal.timeout(5500)});
+    if(!response.ok)return null;
+    const {title}=await response.json();
+    return typeof title==="string"?title.replace(/\s+/g," ").trim().slice(0,180)||null:null;
+  }catch{return null;}
 }
