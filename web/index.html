@@ -20,9 +20,9 @@
   #page-sidebar { font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; }
   #page-menu-toggle { display:none; border:0; background:transparent; color:var(--ink); padding:0; cursor:pointer; width:44px; height:44px; border-radius:8px; align-items:center; justify-content:center; }
   #page-list { display:grid; gap:3px; }
-  #page-list a { display:block; padding:7px 10px; border-radius:7px; text-decoration:none; color:var(--ink); overflow-wrap:anywhere; }
-  #page-list a:hover { background:var(--selection); }
-  #page-list a[aria-current] { font-weight:650; background:var(--selection); }
+  #page-list a { position:relative; display:block; padding:7px 10px; border-radius:3px; text-decoration:none; color:var(--ink); overflow-wrap:anywhere; }
+  #page-list a:not([aria-current]):hover { opacity:.68; }
+  #page-list a[aria-current]::before { content:""; position:absolute; left:0; top:7px; bottom:7px; width:2px; border-radius:2px; background:var(--ink); }
   #page-list a:focus-visible,#page-menu-toggle:focus-visible { outline:1px solid var(--ink); outline-offset:2px; }
   @media(min-width:801px) {
     body.has-page-menu { padding-left:192px; }
