@@ -341,7 +341,7 @@ export function createEditor({go,change,flash}) {
   const lineEditSelect=document.getElementById("line-edit-select");
   let lineEditable=[];
   const selectionMenu=document.getElementById("selection-actions");
-  let lineTarget=null, hoverTimer=null, hoverFrom=null, mobileToolbar=false,hoverAnchor=null;
+  let lineTarget=null, hoverTimer=null, hoverFrom=null, mobileToolbar=false,hoverAnchor=null,pendingHoverX=null;
   const searchPopup=document.querySelector("#search-editor");
   const destinationInput=searchPopup.querySelector("[name=destination]");
   const queryInput=searchPopup.querySelector("[name=query]");
@@ -428,16 +428,17 @@ export function createEditor({go,change,flash}) {
     if(lineFields.contains(searchPopup))closeSearchEditor();
     lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
     clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;
-    lineMenu.hidden=true;lineTarget=null;mobileToolbar=false;hide();
+    lineMenu.hidden=true;lineTarget=null;mobileToolbar=false;hoverAnchor=null;pendingHoverX=null;hide();
     lineMenu.classList.remove("has-editor");
   }
   function hideSelectionActions(){selectionMenu.hidden=true;}
   function editingOverlay(){return !popup.hidden || !searchPopup.hidden || !suggestions.hidden || shortcutDialog.open;}
-  function showLineAction(line) {
+  function showLineAction(line,x=null) {
     if(editingOverlay() || !selectionMenu.hidden || parent.inert || !line.text.trim())return hideLineActions();
     if(lineTarget?.from===line.from && lineTarget.doc===view.state.doc && !lineMenu.hidden)return;
     if(!lineMenu.hidden){const requested=mobileToolbar,action=hovered;hideLineActions();mobileToolbar=requested;hovered=action;}
     lineTarget={from:line.from,doc:view.state.doc};
+    hoverAnchor=x===null?null:{from:line.from,x};
     openLineMenu();
   }
   function refreshActionUI() {
@@ -1208,8 +1209,9 @@ export function createEditor({go,change,flash}) {
     }
     return null;
   }
-  function scheduleHover(row){
+  function scheduleHover(row,x=null){
     const from=row?.start??null;
+    pendingHoverX=x;
     if(from===hoverFrom && hoverTimer!==null)return;
     clearTimeout(hoverTimer);hoverFrom=from;
     if(from!==null && lineTarget?.from===from&&!lineMenu.hidden){hoverTimer=null;return;}
@@ -1218,7 +1220,8 @@ export function createEditor({go,change,flash}) {
       if(lineMenu.classList.contains("has-editor"))return;
       if(from===null){hideLineActions();return;}
       const line=view.state.doc.lineAt(Math.min(from,view.state.doc.length));
-      showLineAction(line);
+      // Capture the current pointer when opening, not on every movement afterward.
+      showLineAction(line,pendingHoverX);
     },from===null?120:350);
   }
   main.addEventListener("pointermove",event=>{
@@ -1226,11 +1229,7 @@ export function createEditor({go,change,flash}) {
     if(lineMenu.contains(event.target)){clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;return;}
     if(event.buttons||!selectionMenu.hidden){hideLineActions();return;}
     const row=textRow(event);
-    if(row){
-      hoverAnchor={from:row.start,x:event.clientX};
-      if(lineTarget?.from===row.start&&!lineMenu.hidden)positionLineMenu();
-    }
-    scheduleHover(row);
+    scheduleHover(row,event.clientX);
   });
   main.addEventListener("pointerleave",()=>{if(!isMobile()&&!lineMenu.classList.contains("has-editor"))scheduleHover(null);});
   window.addEventListener("scroll",event=>{if(lineMenu.classList.contains("has-editor")){if(!lineMenu.contains(event.target))positionLineMenu();return;}hideLineActions();hideSelectionActions();if(isMobile())queueMicrotask(refreshActionUI);},true);
@@ -1254,8 +1253,7 @@ export function createEditor({go,change,flash}) {
     if(action){
       hideSelectionActions();
       const line=view.state.doc.lineAt(down.start);
-      hoverAnchor={from:line.from,x:down.x};
-      showLineAction(line);if(lineEditable.length)showInlineAction(lineEditable[0]);return;
+      showLineAction(line,down.x);if(lineEditable.length)showInlineAction(lineEditable[0]);return;
     }
     const line=view.state.doc.lineAt(down.start),heading=prefixOf(line.text).heading;
     const anchor=heading?line.from+heading.end:down.start;
