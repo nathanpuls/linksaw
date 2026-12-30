@@ -791,3 +791,11 @@ test("hashtags are editable text, while menu anchors retain navigation",t=>{
   click(window.document.querySelector("[data-anchor=Heading]"));assert.equal(window.document.querySelector("[data-anchor=Heading]").getAttribute("aria-current"),"location");
   assert.equal(source(),"#Heading\nSee #Heading\nhttps://example.com");
 });
+
+test("unknown search words dismiss autocomplete instead of showing only Edit shortcuts",t=>{
+  const {window,editor,key,source,click,opened}=notebook(t,"@toys");
+  editor.focus();key("ArrowLeft");key("ArrowRight");
+  assert.equal(window.document.querySelector("#suggestions").hidden,true);
+  click(editor.querySelector(".search"));assert.equal(new URL(opened[0][0]).searchParams.get("q"),"toys");
+  key("Enter");assert.equal(source(),"@toys\n");
+});

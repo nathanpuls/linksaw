@@ -590,7 +590,9 @@ export function createEditor({go,change,flash}) {
     if(!match) return hideSuggestions();
     const term=(match[2]??"").toLowerCase();
     const names=getShortcuts().map(row=>row.name).filter(name=>name.toLowerCase().startsWith(term));
-    names.push(null); // "Edit shortcuts" stays available even with no matching names.
+    // A nonmatching word is a normal Google query, not an autocomplete menu.
+    if(term&&!names.length)return hideSuggestions();
+    names.push(null); // Edit shortcuts remains accessible from a bare @.
     const start=line.from+prefix+match[1].length;
     if(!suggestion || suggestion.start!==start || suggestion.head!==head) selected=-1;
     suggestion={start,head,names};
