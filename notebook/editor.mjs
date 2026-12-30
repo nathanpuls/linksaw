@@ -897,8 +897,23 @@ export function createEditor({go,change,flash}) {
     const row=rowAt(event);
     const node=event.target.closest?.(".cm-line");
     if(!row||!node||!view.state.doc.lineAt(row.start).text.trim())return null;
-    // The line itself is the generous hover target, not a tiny gutter.
-    return row;
+    // Test rendered text ranges, not the full-width CodeMirror line box.
+    // Each wrapped visual line has its own range rectangle.
+    const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+    const range=document.createRange();
+    while(walker.nextNode()){
+      const text=walker.currentNode;
+      const first=text.data.search(/\S/);
+      if(first<0 || text.parentElement.closest(".task,.task-source,[hidden]"))continue;
+      const style=getComputedStyle(text.parentElement);
+      if(style.visibility!=="visible"||style.display==="none")continue;
+      range.setStart(text,first);
+      range.setEnd(text,text.data.trimEnd().length);
+      for(const rect of range.getClientRects()){
+        if(rect.width>0&&rect.height>0&&event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom)return row;
+      }
+    }
+    return null;
   }
   function scheduleHover(row){
     const from=row?.start??null;
