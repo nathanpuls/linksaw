@@ -30,9 +30,9 @@
   }
   @media(max-width:800px) {
     body.has-page-menu main { padding-top:max(70px,8vh); }
-    #page-sidebar { position:fixed; top:10px; left:10px; z-index:11; }
-    #page-menu-toggle { display:flex; background:var(--paper); }
-    #page-menu { display:none; position:absolute; top:48px; left:0; width:min(244px,calc(100vw - 20px)); max-height:calc(100vh - 76px); max-height:calc(100dvh - 76px); overflow:auto; padding:6px; border:1px solid color-mix(in srgb,var(--ink) 18%,transparent); background:var(--paper); box-shadow:0 6px 24px #0002; border-radius:12px; }
+    #page-sidebar { position:fixed; inset:0 0 auto; height:64px; padding:10px; background:var(--paper); z-index:11; }
+    #page-menu-toggle { display:flex; }
+    #page-menu { display:none; position:absolute; top:58px; left:10px; width:min(244px,calc(100vw - 20px)); max-height:calc(100vh - 76px); max-height:calc(100dvh - 76px); overflow:auto; padding:6px; border:1px solid color-mix(in srgb,var(--ink) 18%,transparent); background:var(--paper); box-shadow:0 6px 24px #0002; border-radius:12px; }
     #page-sidebar.menu-open #page-menu { display:block; }
   }
   #editor .cm-editor { outline:none; }
