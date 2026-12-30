@@ -179,7 +179,7 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   }
   if(skipBody) return;
   const body=text.slice(prefix);
-  if(section)mark("link page",from+section.start,from+section.end,"#"+section.name);
+  if(section)mark("page",from+section.start,from+section.end,"#"+section.name);
   const command=/^(\s*)@([a-z][\w-]*)(?:\s+(.*))?$/i.exec(body);
   const quick=/^(\s*)@(.*)$/.exec(body);
   const inherited=(body.trim() && !/^[@/#]/.test(body.trimStart()) && !webAddress(body.trim())) ? inheritedSearch : null;
@@ -211,7 +211,7 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
       if(!page && label.length>55) {
         mark("compact",offset+m.index,offset+m.index+label.length,dest,{label:compactLabel(dest),value:label,href:dest});
       } else {
-        mark(page?"link page":"link",offset+m.index,offset+m.index+label.length,dest);
+        mark(page?"page":"link",offset+m.index,offset+m.index+label.length,dest);
       }
     }
   }
@@ -239,7 +239,7 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   emphasis(body.slice(last),from+prefix+last);
 }
 
-// The sidebar follows the same actual page links as the editor, not arbitrary
+// The sidebar follows the same actual hashtags as the editor, not arbitrary
 // hash characters inside URLs, copyable values or search queries.
 export function pageAnchors(text) {
   const locations=new Map(),groups=[];
@@ -249,7 +249,7 @@ export function pageAnchors(text) {
     if(line.trim())while(groups.length && depth<=groups.at(-1).depth)groups.pop();
     const prefix=prefixOf(line);
     if(!linePair(line))formatLine(line,0,(style,start,end,dest)=>{
-      if(style!=="link page"||!dest)return;
+      if(style!=="page"||!dest)return;
       const name=dest.slice(1);
       // Prefer a section heading, then a leading hashtag, then a reference.
       // Duplicate tags jump to the first best match in the document.

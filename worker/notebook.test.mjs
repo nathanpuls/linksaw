@@ -59,7 +59,10 @@ test("@ searches send only the activated line and hashtags jump to sections", t=
   assert.equal(url.searchParams.get("q"),"C++ & café #1");
   assert.equal(target,"_self");
   assert.equal(flags,"noopener,noreferrer");
+  assert.equal(editor.querySelector(".page").classList.contains("link"),false);
   click(editor.querySelector(".page"));
+  assert.equal(window.location.hash,"");
+  click(window.document.querySelector("[data-anchor=news]"));
   assert.equal(window.document.querySelector("[data-anchor=news]").getAttribute("aria-current"),"location");
   assert.deepEqual(Object.keys(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3"))),["home"]);
   assert.equal(opened.length,1);
@@ -372,6 +375,8 @@ test("no-space headings and tasks compose with page links; Return writes a newli
   click(editor.querySelectorAll(".search")[0]);
   assert.equal(new URL(opened[0][0]).searchParams.get("q"),"Coffee shops");
   click([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas"));
+  assert.equal(window.location.hash,"");
+  click(window.document.querySelector("[data-anchor=Ideas]"));
   assert.equal(window.document.querySelector("[data-anchor=Ideas]").getAttribute("aria-current"),"location");
   assert.equal(opened.length,1);
 });
@@ -458,7 +463,7 @@ test("only unclear destinations show short previews",t=>{
   const preview=window.document.querySelector("#preview");
   const hover=node=>node.dispatchEvent(new window.MouseEvent("pointermove",{bubbles:true}));
   const links=editor.querySelectorAll(".link");
-  for(const [i,wanted] of [null,null,null,null,null,null,null].entries()){
+  for(const [i,wanted] of [null,null,null,null,null,null].entries()){
     hover(links[i]);if(wanted){assert.equal(preview.textContent,wanted);assert.equal(preview.hidden,false);}else assert.equal(preview.hidden,true);
   }
   hover(editor.querySelector(".task"));assert.equal(preview.hidden,true);assert.equal(opened.length,0);
@@ -775,4 +780,14 @@ test("an explicit search with a query establishes the destination for indented f
   assert.deepEqual(links.map(e=>e.textContent.trim()),["Best tacos in Houston","Pickleball courts","Ice cream near Kingwood"]);
   for(const [i,link] of links.entries()){click(link);assert.equal(new URL(opened[i][0]).searchParams.get("query"),link.textContent.trim());}
   assert.equal(source(),input);
+});
+
+test("hashtags are editable text, while menu anchors retain navigation",t=>{
+  const {editor,window,click,source}=notebook(t,"#Heading\nSee #Heading\nhttps://example.com");
+  assert.equal(editor.querySelectorAll(".page").length,2);
+  assert.equal(editor.querySelectorAll(".page.link,.page[data-start]").length,0);
+  assert.equal(editor.querySelectorAll(".link").length,1);
+  click(editor.querySelector(".page"));assert.equal(window.location.hash,"");
+  click(window.document.querySelector("[data-anchor=Heading]"));assert.equal(window.document.querySelector("[data-anchor=Heading]").getAttribute("aria-current"),"location");
+  assert.equal(source(),"#Heading\nSee #Heading\nhttps://example.com");
 });

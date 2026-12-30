@@ -127,7 +127,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
       return;
     }
     const attributes = {};
-    if (dest) {
+    if (dest && style!=="page") {
       actions.set(start, {start,end,dest,style,tooltip,search});
       attributes["data-start"] = String(start);
       if(search)attributes["aria-label"]=search.query?search.name+" search: "+search.query:search.name;
@@ -463,7 +463,6 @@ export function createEditor({go,change,flash}) {
     // Keep the toolbar next to the row so the pointer can move straight into it.
     lineMenu.style.top=Math.max(8,bottom+h+8<=height?bottom:top-h)+"px";
   }
-  function isPageAction(action){return action?.style==="link page";}
   function showInlineAction(action){
     if(!action)return;
     if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
@@ -476,7 +475,7 @@ export function createEditor({go,change,flash}) {
     const line=view.state.doc.lineAt(lineTarget.from);
     lineMenu.hidden=false;
     showDestination(hovered && hovered.start>=line.from && hovered.end<=line.to?hovered:null);hideSelectionActions();
-    const lineActions=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&(isPageAction(a)||canEditAction(a)));
+    const lineActions=[...view.state.field(layout).actions.values()].filter(a=>a.start>=line.from&&a.end<=line.to&&canEditAction(a));
     lineEditable=lineActions.filter(canEditAction);
     const body=line.text.slice(prefixOf(line.text).offset);
     const existing=lineActions.length>0;
@@ -488,7 +487,7 @@ export function createEditor({go,change,flash}) {
     }
     for(const kind of ["link","search","page"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
-      const match=kind==="page"?!!sectionTag(line.text):lineActions.some(a=>kind==="search"?!!a.search:!a.search&&!isPageAction(a));
+      const match=kind==="page"?!!sectionTag(line.text):lineActions.some(a=>kind==="search"?!!a.search:!a.search);
       button.disabled=kind==="page"?!sectionChange(line):existing&&!match;
       button.setAttribute("aria-pressed",String(match));
     }
