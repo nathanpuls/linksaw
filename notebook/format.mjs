@@ -118,6 +118,52 @@ function searchTooltip(name, destination, explicit, defaultGoogle) {
   return (builtIn==="Maps"?"Google Maps":builtIn)+" Search";
 }
 
+// Emphasis uses a bit mask: italic = 1, bold = 2, both = 3.
+// Parse once for rendering and toolbar state. Adjacent spans can share
+// a run of delimiters because each match consumes its own closing marker.
+export function emphasisRuns(text){
+  const runs=[];
+  let last=0;
+  for(const m of text.matchAll(/(\*{1,3})(?![\s*])([^*\n]*?[^\s*])\1/g)){
+    if(m.index>last)runs.push({start:last,end:m.index,mask:0,text:text.slice(last,m.index)});
+    const start=m.index+m[1].length,end=start+m[2].length;
+    runs.push({start,end,mask:m[1].length,text:m[2],open:m.index,close:m.index+m[0].length});
+    last=m.index+m[0].length;
+  }
+  if(last<text.length)runs.push({start:last,end:text.length,mask:0,text:text.slice(last)});
+  return runs;
+}
+export function emphasisActive(text,mask,from=0,to=text.length){
+  const selected=emphasisRuns(text).filter(r=>r.text.slice(Math.max(0,from-r.start),Math.max(0,Math.min(r.end,to)-r.start)).trim());
+  return selected.length>0&&selected.every(r=>(r.mask&mask)===mask);
+}
+export function toggleEmphasis(text,mask,from=0,to=text.length){
+  const remove=emphasisActive(text,mask,from,to),pieces=[];
+  const add=(text,mask)=>{
+    if(!text)return;
+    if(pieces.at(-1)?.mask===mask)pieces.at(-1).text+=text;
+    else pieces.push({text,mask});
+  };
+  for(const run of emphasisRuns(text)){
+    const a=Math.max(run.start,Math.min(run.end,from)),b=Math.max(a,Math.min(run.end,to));
+    add(run.text.slice(0,a-run.start),run.mask);
+    const mid=run.text.slice(a-run.start,b-run.start);
+    const start=mid.search(/\S/),end=mid.trimEnd().length;
+    if(start<0)add(mid,run.mask);
+    else{
+      add(mid.slice(0,start),run.mask);
+      add(mid.slice(start,end),remove?run.mask&~mask:run.mask|mask);
+      add(mid.slice(end),run.mask);
+    }
+    add(run.text.slice(b-run.start),run.mask);
+  }
+  return pieces.map(({text,mask})=>{
+    if(!mask||!text.trim())return text;
+    const a=text.search(/\S/),b=text.trimEnd().length,marker="*".repeat(mask);
+    return text.slice(0,a)+marker+text.slice(a,b)+marker+text.slice(b);
+  }).join("");
+}
+
 export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=null}={}) {
   const {offset:prefix,heading,task}=prefixOf(text);
   const section=sectionTag(text);
@@ -168,17 +214,15 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
     }
   }
   function emphasis(chunk, offset) {
-    let last=0;
-    for(const m of chunk.matchAll(/(?<!\*)(\*\*?)(?![\s*])([^*\n]*?[^\s*])\1(?!\*)/g)) {
-      links(chunk.slice(last,m.index),offset+last);
-      const start=offset+m.index,inner=start+m[1].length,end=inner+m[2].length;
-      mark("emphasis-syntax",start,inner);
-      mark(m[1].length===2?"strong":"em",inner,end);
-      links(m[2],inner);
-      mark("emphasis-syntax",end,end+m[1].length);
-      last=m.index+m[0].length;
+    for(const run of emphasisRuns(chunk)){
+      if(run.mask){
+        mark("emphasis-syntax",offset+run.open,offset+run.start);
+        if(run.mask&2)mark("strong",offset+run.start,offset+run.end);
+        if(run.mask&1)mark("em",offset+run.start,offset+run.end);
+        mark("emphasis-syntax",offset+run.end,offset+run.close);
+      }
+      links(run.text,offset+run.start);
     }
-    links(chunk.slice(last),offset+last);
   }
   // Internal representation of renamed links in prose. Users needn't type this.
   let last=0;

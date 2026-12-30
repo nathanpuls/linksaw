@@ -1,7 +1,7 @@
 import {EditorState, StateEffect, StateField} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory} from "@codemirror/commands";
-import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink} from "./format.mjs";
+import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink, emphasisActive, toggleEmphasis} from "./format.mjs";
 import {sectionChange, taskChange, removeLineRange} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
@@ -279,6 +279,14 @@ export function createEditor({go,change,flash}) {
       selectionMenu.hidden=false;
       const oneLine=view.state.doc.lineAt(from).number===view.state.doc.lineAt(Math.max(from,to-1)).number;
       selectionMenu.querySelector('[data-format="link"]').hidden=!oneLine;
+      for(const kind of ["bold","italic"]){
+        const lines=selectionLines();
+        const active=lines.length>0&&lines.every(line=>{
+          const start=line.from+prefixOf(line.text).offset;
+          return emphasisActive(view.state.doc.sliceString(start,line.to),kind==="bold"?2:1,Math.max(0,from-start),Math.min(to,line.to)-start);
+        });
+        selectionMenu.querySelector('[data-format="'+kind+'"]').setAttribute("aria-pressed",String(active));
+      }
       let rect;
       try{
         const a=view.coordsAtPos(from,1),b=view.coordsAtPos(to,-1);
@@ -309,7 +317,7 @@ export function createEditor({go,change,flash}) {
     if(kind==="link"){hideSelectionActions();createOrEditLink();return;}
     const {from,to,empty}=range;
     if(empty||from===to)return;
-    const doc=view.state.doc,marker=kind==="bold"?"**":"*";
+    const doc=view.state.doc,mask=kind==="bold"?2:1;
     const actions=[...view.state.field(layout).actions.values()];
     // Do not insert emphasis characters inside an atomic link or task marker.
     if(actions.some(a=>a.start<to && a.end>from && a.dest!=="toggle")){
@@ -317,15 +325,11 @@ export function createEditor({go,change,flash}) {
     }
     const changes=[];
     for(const line of selectionLines(range)){
-      let a=Math.max(from,line.from+prefixOf(line.text).offset),b=Math.min(to,line.to);
-      while(a<b && /\s/.test(doc.sliceString(a,a+1)))a++;
-      while(b>a && /\s/.test(doc.sliceString(b-1,b)))b--;
+      const offset=prefixOf(line.text).offset,start=line.from+offset,body=line.text.slice(offset);
+      const a=Math.max(0,from-start),b=Math.min(body.length,to-start);
       if(a>=b)continue;
-      const text=doc.sliceString(a,b),width=marker.length;
-      const wraps=text.startsWith(marker)&&text.endsWith(marker)&&text.length>width*2;
-      if(wraps)changes.push({from:a,to:b,insert:text.slice(width,-width)});
-      else if(a>=width && doc.sliceString(a-width,a)===marker && doc.sliceString(b,b+width)===marker)changes.push({from:a-width,to:b+width,insert:text});
-      else changes.push({from:a,to:b,insert:marker+text+marker});
+      const insert=toggleEmphasis(body,mask,a,b);
+      if(insert!==body)changes.push({from:start,to:line.to,insert});
     }
     if(changes.length){
       view.dispatch({changes,userEvent:"input.format"});
@@ -363,7 +367,11 @@ export function createEditor({go,change,flash}) {
     const body=line.text.slice(prefixOf(line.text).offset);
     const existing=lineActions.length>0;
     lineMenu.querySelector('[data-line="task"]').setAttribute("aria-pressed",String(!!prefixOf(line.text).task));
-    for(const kind of ["bold","italic"])lineMenu.querySelector('[data-line="'+kind+'"]').disabled=existing||!body.trim();
+    for(const kind of ["bold","italic"]){
+      const button=lineMenu.querySelector('[data-line="'+kind+'"]');
+      button.disabled=existing||!body.trim();
+      button.setAttribute("aria-pressed",String(!button.disabled&&emphasisActive(body,kind==="bold"?2:1)));
+    }
     for(const kind of ["link","search","page"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
       const match=kind==="page"?!!sectionTag(line.text):lineActions.some(a=>kind==="search"?!!a.search:!a.search&&!isPageAction(a));

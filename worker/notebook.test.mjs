@@ -737,3 +737,12 @@ test("bold and italic punctuation stays hidden even on the active line",t=>{
   assert.equal(editor.querySelector("em").textContent,"Italic");
   assert.equal(source(),text);
 });
+
+test("combined bold and italic renders without any visible asterisks",t=>{
+  const {editor,key,source}=notebook(t,"***Patent pending***");
+  key("ArrowLeft");
+  assert.equal(editor.textContent,"Patent pending");
+  assert.equal(editor.querySelector("strong").textContent,"Patent pending");
+  assert.equal(editor.querySelector("em").textContent,"Patent pending");
+  assert.equal(source(),"***Patent pending***");
+});

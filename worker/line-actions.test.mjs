@@ -54,3 +54,15 @@ test("task toggle adds or removes the marker without changing other syntax",asyn
     assert.equal(original.slice(0,change.from)+change.insert+original.slice(change.to),expected);
   }
 });
+
+test("bold and italic compose and toggle independently",async()=>{
+  const {toggleEmphasis:t,emphasisActive:a,emphasisRuns:r}=await import("../notebook/format.mjs");
+  assert.equal(t("*Patent pending*",2),"***Patent pending***");
+  assert.equal(t("***Patent pending***",2),"*Patent pending*");
+  assert.equal(t("***Patent pending***",1),"**Patent pending**");
+  assert.equal(t("**Patent pending**",1),"***Patent pending***");
+  assert.ok(a("***Patent pending***",1)&&a("***Patent pending***",2));
+  assert.ok(!a("*Patent pending*",2));
+  assert.deepEqual(r(t("**Hello world**",1,8,13)).filter(x=>x.mask).map(x=>[x.text,x.mask]),[["Hello",2],["world",3]]);
+  assert.deepEqual(r(t("**Hello world**",1,4,7)).map(x=>x.text).join(""),"Hello world");
+});

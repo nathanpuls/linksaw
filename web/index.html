@@ -73,7 +73,7 @@
   #line-action-buttons { display:grid; grid-row:1; gap:5px; min-width:0; width:min(100%,274px); }
   .line-format-actions { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:2px; }
   #line-actions .line-format-actions button,#selection-actions button { min-width:27px; height:32px; padding:4px; display:grid; place-items:center; }
-  #line-actions .line-format-actions button[aria-pressed=true] { background:var(--selection); }
+  #line-actions .line-format-actions button[aria-pressed=true],#selection-actions button[aria-pressed=true] { background:var(--selection); }
   #line-actions .line-format-actions button:disabled { opacity:.27; cursor:default; background:transparent; }
   #line-actions .line-format-actions svg,#selection-actions svg { width:17px; height:17px; display:block; }
   .format-glyph { font:600 15px/1 system-ui; }
