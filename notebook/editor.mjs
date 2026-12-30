@@ -559,6 +559,12 @@ export function createEditor({go,change,flash}) {
     lineMenu.style.left=Math.max(8,Math.min(left,innerWidth-w-8))+"px";
     // Keep the toolbar next to the row so the pointer can move straight into it.
     lineMenu.style.top=Math.max(8,bottom+h+8<=height?bottom:top-h)+"px";
+    if(!sectionTrashMenu.hidden){
+      const bar=lineMenu.getBoundingClientRect(),toggle=sectionTrashToggle.getBoundingClientRect();
+      const width=sectionTrashMenu.offsetWidth,popupHeight=sectionTrashMenu.offsetHeight;
+      sectionTrashMenu.style.left=Math.max(8,Math.min(toggle.left+toggle.width/2-width/2,innerWidth-width-8))+"px";
+      sectionTrashMenu.style.top=Math.max(8,bar.bottom+popupHeight+10<=height?bar.bottom+2:bar.top-popupHeight-2)+"px";
+    }
   }
   function showInlineAction(action){
     if(!action)return;

@@ -87,7 +87,9 @@
   .trash-split [data-line="delete-line"] { flex:1; }
   #line-actions .line-format-actions #section-trash-toggle { min-width:18px; width:18px; padding:2px; }
   #line-actions #section-trash-toggle svg { width:12px; height:12px; }
-  #section-trash-menu { border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding-top:4px; display:flex; justify-content:flex-end; }
+  #line-actions:not(.has-editor):has(#section-trash-menu:not([hidden])) { overflow:visible; }
+  #section-trash-menu { position:fixed; width:max-content; z-index:1; background:var(--paper); color:var(--ink); border:1px solid color-mix(in srgb,var(--ink) 22%,transparent); box-shadow:0 4px 12px #0002; border-radius:8px; padding:3px; }
+  #section-trash-menu::before { content:""; position:absolute; height:3px; left:0; right:0; bottom:100%; }
   #line-actions #clear-section { font-size:13px; padding:6px 9px; }
   #line-actions #clear-section:disabled { opacity:.35; cursor:default; background:transparent; }
   #line-actions .line-format-actions button,#selection-actions button { min-width:27px; height:32px; padding:4px; display:grid; place-items:center; }
