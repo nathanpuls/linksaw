@@ -45,7 +45,7 @@ class Task extends WidgetType {
 }
 
 // Text, clipboard selections, undo and shared snapshots always use the source.
-// Replacement widgets affect the display only; source is shown on the active line.
+// Replacement widgets affect the display only; source is shown for editable links and tasks.
 function format(doc, editing = -1, revising = false, activeLine = -1, focused = false, caret = -1) {
   const marks = [], replacements = [], actions = new Map();
   // A caret to the right is not an edit of the link. A caret before or
@@ -59,9 +59,9 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
       marks.push(Decoration.line({class:style}).range(start));
       return;
     }
-    // Hide punctuation only on inactive lines. The document and undo history
-    // retain it, and a caret on the line reveals the original notation.
-    if(style==="heading-syntax"){
+    // Formatting punctuation is never exposed by moving the caret.
+    // The document and undo history retain it for formatting toggles.
+    if(style==="heading-syntax"||style==="emphasis-syntax"){
       const range=Decoration.replace({}).range(start,end);
       marks.push(range);replacements.push(range);
       return;

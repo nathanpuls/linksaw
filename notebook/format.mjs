@@ -172,10 +172,10 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
     for(const m of chunk.matchAll(/(?<!\*)(\*\*?)(?![\s*])([^*\n]*?[^\s*])\1(?!\*)/g)) {
       links(chunk.slice(last,m.index),offset+last);
       const start=offset+m.index,inner=start+m[1].length,end=inner+m[2].length;
-      mark("syntax",start,inner);
+      mark("emphasis-syntax",start,inner);
       mark(m[1].length===2?"strong":"em",inner,end);
       links(m[2],inner);
-      mark("syntax",end,end+m[1].length);
+      mark("emphasis-syntax",end,end+m[1].length);
       last=m.index+m[0].length;
     }
     links(chunk.slice(last),offset+last);

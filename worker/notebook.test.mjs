@@ -727,3 +727,13 @@ test("multiword hashtags use the entire heading and distinct anchors",async t=>{
   assert.equal(new URLSearchParams(window.location.hash.slice(1)).get("a"),"Weekend chores");
   assert.equal(source(),text);
 });
+
+test("bold and italic punctuation stays hidden even on the active line",t=>{
+  const text="**Bold** *Italic*";
+  const {editor,key,source}=notebook(t,text);
+  key("ArrowLeft");key("ArrowLeft");
+  assert.equal(editor.textContent,"Bold Italic");
+  assert.equal(editor.querySelector("strong").textContent,"Bold");
+  assert.equal(editor.querySelector("em").textContent,"Italic");
+  assert.equal(source(),text);
+});
