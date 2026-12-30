@@ -206,6 +206,18 @@ const layout = StateField.define({
 // Hidden emphasis punctuation is not editable text. At either boundary,
 // Backspace/Delete skips over the invisible marker to the visible character
 // (or newline) instead of leaving the other half of the syntax exposed.
+function deleteTaskMarker(view,backward){
+  const {head,empty}=view.state.selection.main;
+  if(!empty)return false;
+  const line=view.state.doc.lineAt(head),task=prefixOf(line.text).task;
+  if(!task)return false;
+  const from=line.from+task.start,to=line.from+task.end;
+  const spacedEnd=to+(/[ \t]/.test(view.state.doc.sliceString(to,Math.min(to+1,line.to)))?1:0);
+  if(!(backward?(head===to||head===spacedEnd):head===from))return false;
+  const change=taskChange(line);
+  view.dispatch({changes:change,selection:{anchor:change.from},annotations:isolateHistory.of("full"),userEvent:"delete.task"});
+  return true;
+}
 function deleteVisible(view,backward){
   const selection=view.state.selection.main;
   if(!selection.empty)return false;
@@ -532,6 +544,11 @@ export function createEditor({go,change,flash}) {
       action={"@":"search","#":"page","-":"task",c:"copy-line",delete:"delete-line",backspace:"delete-line"}[key];
     }
     if(!action)return;
+    // A caret directly beside a checkbox is an ordinary text editing action,
+    // even if that same line's hover toolbar is open.
+    if(action==="delete-line"&&view.hasFocus&&view.state.doc.lineAt(view.state.selection.main.head).from===lineTarget.from&&deleteTaskMarker(view,key==="backspace")){
+      event.preventDefault();event.stopPropagation();return;
+    }
     const button=lineMenu.querySelector('[data-line="'+action+'"]');
     if(!button||button.disabled)return;
     event.preventDefault();event.stopPropagation();
@@ -934,8 +951,8 @@ export function createEditor({go,change,flash}) {
     return true;
   }
   const keys = [
-    {key:"Backspace",run:v=>deleteVisible(v,true)},
-    {key:"Delete",run:v=>deleteVisible(v,false)},
+    {key:"Backspace",run:v=>deleteTaskMarker(v,true)||deleteVisible(v,true)},
+    {key:"Delete",run:v=>deleteTaskMarker(v,false)||deleteVisible(v,false)},
     {key:"ArrowDown",run:()=>stepSuggestion(1)},
     {key:"ArrowUp",run:()=>stepSuggestion(-1)},
     {key:"Tab",run:v=>suggestion?chooseSuggestion():indentMore(v)},
