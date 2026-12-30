@@ -92,7 +92,7 @@
   #line-actions button { text-align:center; padding:8px 4px; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; cursor:pointer; white-space:nowrap; }
 
   #line-actions button:hover,#line-actions button:focus-visible { background:var(--selection); }
-  #line-actions [hidden] { display:none; }
+  #line-actions [hidden] { display:none !important; }
   @media(max-width:590px) {
     #line-actions.has-editor { width:min(340px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr); }
 
