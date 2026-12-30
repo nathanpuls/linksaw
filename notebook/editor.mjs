@@ -10,6 +10,39 @@ const revise = StateEffect.define();
 const refreshSearches=StateEffect.define();
 const syntaxFocus=StateEffect.define();
 
+// Only the public hostname goes to the favicon service, never a URL path,
+// search phrase, query string, credentials, or notebook contents.
+function linkIcon(href,from){
+  let host="";
+  try{
+    const u=new URL(href);
+    if(!["https:","http:"].includes(u.protocol))return null;
+    const h=u.hostname.toLowerCase();
+    if(!u.port&&!u.username&&!u.password&&/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/.test(h)&&!/(?:^|\.)(?:local|localhost|internal|test|invalid|example|intranet)$/.test(h)){
+      host=h==="www.google.com"&&u.pathname.startsWith("/maps")?"maps.google.com":h;
+    }
+  }catch{return null;}
+  const icon=document.createElement("span");
+  icon.className="link-favicon";
+  icon.setAttribute("aria-hidden","true");
+  icon.dataset.start=String(from);
+  if(host){
+    const img=document.createElement("img");
+    img.alt="";img.width=14;img.height=14;img.draggable=false;
+    img.referrerPolicy="no-referrer";img.loading="lazy";img.decoding="async";
+    img.addEventListener("error",()=>img.remove(),{once:true});
+    img.src="https://www.google.com/s2/favicons?domain="+encodeURIComponent(host)+"&sz=32";
+    icon.append(img);
+  }
+  return icon;
+}
+class Favicon extends WidgetType{
+  constructor(href,from){super();this.href=href;this.from=from;}
+  eq(other){return this.href===other.href&&this.from===other.from;}
+  toDOM(){return linkIcon(this.href,this.from);}
+  ignoreEvent(){return false;}
+}
+
 class Label extends WidgetType {
   constructor(pair, from) { super(); this.pair = pair; this.from = from; }
   eq(other) {
@@ -18,7 +51,9 @@ class Label extends WidgetType {
   toDOM() {
     const node = document.createElement("span");
     node.className = "link named";
-    node.textContent = this.pair.label;
+    const icon=this.pair.href&&linkIcon(this.pair.href,this.from);
+    if(icon)node.append(icon);
+    node.append(document.createTextNode(this.pair.label));
     node.dataset.start = String(this.from);
     const action = this.pair.href ? "Open link" : "Copy text";
     node.setAttribute("role",this.pair.href ? "link" : "button");
@@ -82,6 +117,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     if (dest) {
       actions.set(start, {start,end,dest,style,tooltip,search});
       attributes["data-start"] = String(start);
+      if(/^https?:\/\//i.test(dest))marks.push(Decoration.widget({widget:new Favicon(dest,start),side:-1}).range(start));
     }
     const tagName = style === "strong" || style === "em" ? style : "span";
     marks.push(Decoration.mark({class:style,tagName,attributes}).range(start,end));

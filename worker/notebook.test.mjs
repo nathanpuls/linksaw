@@ -746,3 +746,14 @@ test("combined bold and italic renders without any visible asterisks",t=>{
   assert.equal(editor.querySelector("em").textContent,"Patent pending");
   assert.equal(source(),"***Patent pending***");
 });
+
+test("external links get one favicon, anchors and copy values get none",t=>{
+  const {editor,source}=notebook(t,"#Heading\n@Google private query\n@Maps Houston\nSite=https://example.com/page?token=abc\nNote=copy me\nhttp://localhost:8000");
+  assert.equal(editor.querySelectorAll(".link-favicon").length,4);
+  assert.equal(editor.querySelectorAll(".link-favicon img").length,3);
+  const urls=[...editor.querySelectorAll(".link-favicon img")].map(e=>new URL(e.src));
+  assert.deepEqual(urls.map(u=>u.searchParams.get("domain")),["www.google.com","maps.google.com","example.com"]);
+  assert.ok(urls.every(u=>!u.href.includes("private")&&!u.href.includes("token")&&!u.href.includes("abc")));
+  assert.equal(editor.querySelector(".heading .link-favicon"),null);
+  assert.ok(source().includes("token=abc"));
+});
