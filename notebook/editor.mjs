@@ -339,7 +339,13 @@ export function createEditor({go,change,flash}) {
   const lineMenu=document.getElementById("line-actions");
   const lineFields=document.getElementById("line-edit-fields");
   const lineEditSelect=document.getElementById("line-edit-select");
-  let lineEditable=[];
+  let lineEditable=[],copyFeedbackTimer=null;
+  const copyButton=lineMenu.querySelector('[data-line="copy-line"]');
+  function markCopied(copied){
+    copyButton.querySelector("[data-copy-icon]").toggleAttribute("hidden",copied);
+    copyButton.querySelector("[data-copied-icon]").toggleAttribute("hidden",!copied);
+    if(copied){copyButton.title="Copied";copyButton.setAttribute("aria-label","Copied");}
+  }
   const selectionMenu=document.getElementById("selection-actions");
   let lineTarget=null, hoverTimer=null, hoverFrom=null, mobileToolbar=false,hoverAnchor=null,pendingHoverX=null;
   const searchPopup=document.querySelector("#search-editor");
@@ -428,6 +434,7 @@ export function createEditor({go,change,flash}) {
     if(lineFields.contains(searchPopup))closeSearchEditor();
     lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
     clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;
+    clearTimeout(copyFeedbackTimer);copyFeedbackTimer=null;markCopied(false);
     lineMenu.hidden=true;lineTarget=null;mobileToolbar=false;hoverAnchor=null;pendingHoverX=null;hide();
     lineMenu.classList.remove("has-editor");
   }
@@ -545,6 +552,7 @@ export function createEditor({go,change,flash}) {
     return href?{label:"Copy link",text:href}:{label:"Copy line",text:line.text};
   }
   function updateCopyLabel(line){
+    if(copyFeedbackTimer!==null)return;
     const button=lineMenu.querySelector('[data-line="copy-line"]'),{label}=copyTarget(line);
     button.title=label+" (C)";button.setAttribute("aria-label",label);
   }
@@ -623,8 +631,16 @@ export function createEditor({go,change,flash}) {
     const start=line.from+prefixOf(line.text).offset;
     if(kind==="copy-line"){
       const {text}=copyTarget(line);
-      hideLineActions();
-      if(navigator.clipboard)navigator.clipboard.writeText(text).catch(()=>flash("Copy unavailable."));else flash("Copy unavailable.");
+      const target=lineTarget;
+      const failed=()=>{if(lineTarget===target)hideLineActions();flash("Copy unavailable.");};
+      if(!navigator.clipboard)return failed();
+      navigator.clipboard.writeText(text).then(()=>{
+        if(lineTarget!==target||lineMenu.hidden)return;
+        clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;
+        markCopied(true);
+        clearTimeout(copyFeedbackTimer);
+        copyFeedbackTimer=setTimeout(()=>{if(lineTarget===target)hideLineActions();},550);
+      },failed);
       return;
     }
     if(kind==="delete-line"){
@@ -1221,6 +1237,7 @@ export function createEditor({go,change,flash}) {
   function scheduleHover(row,x=null){
     const from=row?.start??null;
     pendingHoverX=x;
+    if(from===null&&copyFeedbackTimer!==null)return;
     if(from===hoverFrom && hoverTimer!==null)return;
     clearTimeout(hoverTimer);hoverFrom=from;
     if(from!==null && lineTarget?.from===from&&!lineMenu.hidden){hoverTimer=null;return;}

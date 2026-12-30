@@ -218,7 +218,7 @@ function show(anchor=null) {
   const target=anchor&&anchors().some(a=>a.name===anchor)?anchor:null;
   editor.show("home",notebook.home,{focus:!target});
   updateMenu();
-  if(target)jump(target);
+  if(target)jump(target,true);
   else{updateAddress();window.scrollTo(0,0);}
 }
 
@@ -293,6 +293,13 @@ async function route() {
 
 let addressTimer, revision = 0;
 function updateAddress() {
+  // Section navigation must survive even a refresh before compression finishes.
+  // Preserve the existing snapshot; the normal async update replaces it later.
+  const params=new URLSearchParams(location.hash.slice(1));
+  if(params.get("a")!==activeAnchor){
+    if(activeAnchor)params.set("a",activeAnchor);else params.delete("a");
+    try{history.replaceState(historyEntry(),"",params.size?"#"+params.toString():location.pathname+location.search);}catch{}
+  }
   const version = ++revision;
   clearTimeout(addressTimer);
   addressTimer = setTimeout(async () => {

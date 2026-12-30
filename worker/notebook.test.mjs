@@ -555,10 +555,10 @@ test("sidebar collects real section anchors, deduplicates and preserves order",t
   const doc=window.document,links=()=>[...doc.querySelectorAll("#page-list a")];
   assert.deepEqual(links().map(a=>a.textContent),["All","Projects","Ideas #Projects","Family","home"]);
   assert.equal(links()[0].getAttribute("aria-current"),"page");
-  click(links()[1]);assert.equal(window.location.hash,"");
+  click(links()[1]);assert.equal(new URLSearchParams(window.location.hash.slice(1)).get("a"),"Projects");
   assert.equal(links()[1].getAttribute("aria-current"),"location");
   assert.ok(editor.textContent.includes("Projects"));
-  click(links()[0]);assert.ok(editor.textContent.includes("Projects"));
+  click(links()[0]);assert.equal(new URLSearchParams(window.location.hash.slice(1)).get("a"),null);assert.ok(editor.textContent.includes("Projects"));
   assert.equal(source().split("\n")[0],"#Projects");
 });
 
