@@ -388,6 +388,26 @@ export function createEditor({go,change,flash}) {
   }
   for(const menu of [lineMenu,selectionMenu])menu.addEventListener("pointerdown",e=>{if(!e.target.closest("input,select,textarea,label"))e.preventDefault();});
   lineMenu.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();hideLineActions();view.focus();}});
+  // Treat the visible line toolbar as the keyboard's action target. It may
+  // belong to a different line from the editor caret. Use the same button
+  // handlers for keyboard and mouse so editing, undo and validation agree.
+  document.addEventListener("keydown",event=>{
+    if(lineMenu.hidden||!lineTarget||editingOverlay()||event.isComposing||event.defaultPrevented)return;
+    if(event.target.closest?.("input,textarea,select")||
+       (event.target.isContentEditable&&!view.contentDOM.contains(event.target)))return;
+    let action=null;
+    const key=event.key.toLowerCase();
+    if((event.metaKey||event.ctrlKey)&&!event.altKey&&!event.shiftKey){
+      action={b:"bold",i:"italic",k:"link"}[key];
+    }else if(!event.metaKey&&!event.ctrlKey&&!event.altKey){
+      action={"@":"search","#":"page","-":"task",c:"copy-line",delete:"delete-line",backspace:"delete-line"}[key];
+    }
+    if(!action)return;
+    const button=lineMenu.querySelector('[data-line="'+action+'"]');
+    if(!button||button.disabled)return;
+    event.preventDefault();event.stopPropagation();
+    if(!event.repeat)button.click();
+  },true);
   lineMenu.addEventListener("click",e=>{
     const kind=e.target.closest("button")?.dataset.line;
     if(!kind)return;
