@@ -2,6 +2,7 @@ import {pageAnchors} from "./format.mjs";
 import {reorderSection} from "./line-actions.mjs";
 import {createEditor} from "./editor.mjs";
 import {migrateNote, migrateV2Note, migrateSections} from "./migrate.mjs";
+import {CAPTURE_KEY, captureText, appendCapture, bookmarklet} from "./capture.mjs";
 
 const OLD_KEY = "linksaw.notebook.v1";
 const V2_KEY = "linksaw.notebook.v2";
@@ -222,6 +223,27 @@ function show(anchor=null) {
   else{updateAddress();window.scrollTo(0,0);}
 }
 
+const captureDialog=document.getElementById("capture-setup");
+function setupCapture(){
+  try{
+    let token=localStorage.getItem(CAPTURE_KEY);
+    if(!token){token=Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,"0")).join("");localStorage.setItem(CAPTURE_KEY,token);}
+    const link=captureDialog.querySelector("#capture-bookmark");
+    link.href=bookmarklet(token,location.origin);
+    link.addEventListener("dragstart",e=>{
+      e.dataTransfer.setData("text/uri-list",link.href);
+      e.dataTransfer.setData("text/plain",link.href);
+    });
+    captureDialog.querySelector("#capture-copy").onclick=async()=>{
+      try{await navigator.clipboard.writeText(link.href);captureDialog.querySelector("#capture-copy").textContent="Copied!";setTimeout(()=>captureDialog.querySelector("#capture-copy").textContent="Copy bookmark code",850);}
+      catch{flash("Copy unavailable. Drag the bookmark instead.");}
+    };
+    if(!captureDialog.open)captureDialog.showModal();
+  }catch{flash("Capture setup requires local storage.");}
+}
+captureDialog.querySelector("#capture-bookmark").addEventListener("click",e=>e.preventDefault());
+captureDialog.querySelector("#capture-close").addEventListener("click",()=>captureDialog.close());
+
 function parseRoute() {
   const params=new URLSearchParams(location.hash.slice(1));
   return {anchor:params.get("a"),snapshot:params.get("s")};
@@ -256,9 +278,26 @@ async function unpack(snapshot) {
 async function route() {
   const id = ++routing;
   const {anchor,snapshot} = parseRoute();
+  const params=new URLSearchParams(location.hash.slice(1));
   document.documentElement.classList.toggle("restoring-anchor",!!anchor);
   clearTimeout(addressTimer);
   ++revision;
+  if(params.has("add")){
+    try{
+      const item=captureText(params,localStorage.getItem(CAPTURE_KEY));
+      if(!item)throw Error("Invalid capture");
+      const board=load();
+      const updated={home:appendCapture(board.home,item)};
+      // The capture applies to the local board, never to a shared snapshot.
+      localStorage.setItem(KEY,JSON.stringify(updated));
+      snapshotId=null;notebook=updated;storageWarning="";initialized=true;
+      history.replaceState(historyEntry(),"",location.pathname+location.search);
+      editor.reset();show();
+      if(params.get("close")==="1")window.close();
+      return;
+    }catch{flash("Can't save this capture. Set up Save to Linksaw in this browser.",true);history.replaceState(historyEntry(),"",location.pathname+location.search);show();return;}
+  }
+  if(params.has("capture")){show();setupCapture();return;}
   // A shared snapshot is its own notebook. Opening it in another tab must
   // never replace the sender's local whiteboard or its open tabs.
   const entry=history.state;

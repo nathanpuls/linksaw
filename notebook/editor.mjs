@@ -467,12 +467,13 @@ export function createEditor({go,change,flash}) {
     clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;hoverGrace=false;
     clearTimeout(copyFeedbackTimer);copyFeedbackTimer=null;markCopied(false);
     lineMenu.hidden=true;lineTarget=null;mobileToolbar=false;hoverAnchor=null;pendingHoverX=null;hide();
-    lineMenu.classList.remove("has-editor");
+    lineMenu.classList.remove("has-editor","empty-line");
   }
   function hideSelectionActions(){selectionMenu.hidden=true;}
   function editingOverlay(){return !popup.hidden || !searchPopup.hidden || !suggestions.hidden || shortcutDialog.open;}
   function showLineAction(line,x=null) {
-    if(editingOverlay() || !selectionMenu.hidden || parent.inert || !line.text.trim())return hideLineActions();
+    const activeEmpty=!line.text.trim()&&view.hasFocus&&view.state.selection.main.empty&&view.state.doc.lineAt(view.state.selection.main.head).from===line.from;
+    if(editingOverlay() || !selectionMenu.hidden || parent.inert || (!line.text.trim()&&!activeEmpty))return hideLineActions();
     if(lineTarget?.from===line.from && lineTarget.doc===view.state.doc && !lineMenu.hidden)return;
     if(!lineMenu.hidden){const requested=mobileToolbar,action=hovered;hideLineActions();mobileToolbar=requested;hovered=action;}
     lineTarget={from:line.from,doc:view.state.doc};
@@ -482,7 +483,7 @@ export function createEditor({go,change,flash}) {
   function refreshActionUI() {
     if(!view||parent.inert||lineMenu.classList.contains("has-editor"))return;
     const {from,to,empty,head}=view.state.selection.main;
-    if(editingOverlay() || !view.hasFocus){hideSelectionActions();if(isMobile())hideLineActions();return;}
+    if(editingOverlay() || !view.hasFocus){hideSelectionActions();if(isMobile()||lineMenu.classList.contains("empty-line"))hideLineActions();return;}
     if(!empty) {
       const line=view.state.doc.lineAt(from),tag=sectionTag(line.text);
       const markerEnd=tag?line.from+tag.start+/^#[ \t]*/.exec(line.text.slice(tag.start))[0].length:0;
@@ -505,6 +506,9 @@ export function createEditor({go,change,flash}) {
       positionBox(selectionMenu,rect);
     }else{
       hideSelectionActions();
+      const line=view.state.doc.lineAt(head);
+      if(!line.text.trim()){showLineAction(line);return;}
+      if(!lineMenu.hidden&&lineMenu.classList.contains("empty-line"))hideLineActions();
       if(isMobile()&&mobileToolbar){
         let rect;try{rect=view.coordsAtPos(head);}catch{}
         if(rect)showLineAction(view.state.doc.lineAt(head));
@@ -614,6 +618,10 @@ export function createEditor({go,change,flash}) {
     const existing=lineActions.length>0;
     updateCopyLabel(line);
     const deleteButton=lineMenu.querySelector('[data-line="delete-line"]');
+    const empty=!line.text.trim();
+    lineMenu.classList.toggle("empty-line",empty);
+    copyButton.hidden=empty;
+    deleteButton.parentElement.hidden=empty;
     const section=sectionTag(line.text);
     sectionTrashToggle.hidden=!section;closeSectionTrashMenu();
     clearSectionButton.disabled=!clearSectionRange(view.state.doc,line);
@@ -623,7 +631,7 @@ export function createEditor({go,change,flash}) {
     for(const kind of ["link","search","page"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
       const match=kind==="page"?!!sectionTag(line.text):lineActions.some(a=>kind==="search"?!!a.search:!a.search);
-      button.disabled=kind==="page"?!sectionChange(line):existing&&!match;
+      button.disabled=kind==="page"?(!empty&&!sectionChange(line)):existing&&!match;
       button.setAttribute("aria-pressed",String(match));
     }
     lineEditSelect.replaceChildren(...lineEditable.map((action,index)=>{
@@ -655,6 +663,9 @@ export function createEditor({go,change,flash}) {
       action={"@":"search","#":"page","-":"task",c:"copy-line",delete:"delete-line",backspace:"delete-line"}[key];
     }
     if(!action)return;
+    // Empty-line creation controls should not consume normal typing,
+    // Backspace, Delete, or copy when there is no content.
+    if(lineMenu.classList.contains("empty-line")&&!event.metaKey&&!event.ctrlKey)return;
     if(action==="bold"||action==="italic"){
       event.preventDefault();event.stopPropagation();
       if(!event.repeat){
@@ -716,8 +727,16 @@ export function createEditor({go,change,flash}) {
       if(returnToAll)window.scrollTo(0,0);
       return;
     }
-    if(kind==="page"){hideLineActions();applySection([line]);return;}
-    if(kind==="task"){hideLineActions();view.dispatch({changes:taskChange(line),annotations:isolateHistory.of("full"),userEvent:"input.format"});view.focus();return;}
+    if(kind==="page"){
+      hideLineActions();
+      if(!line.text.trim()){
+        view.dispatch({changes:{from:line.to,insert:"#"},selection:{anchor:line.to+1},userEvent:"input.format"});view.focus();
+      }else applySection([line]);return;
+    }
+    if(kind==="task"){
+      const change=taskChange(line),empty=!line.text.trim();
+      hideLineActions();view.dispatch({changes:change,selection:empty?{anchor:change.from+change.insert.length}:undefined,annotations:isolateHistory.of("full"),userEvent:"input.format"});view.focus();return;
+    }
     if(["link","search"].includes(kind)){
       const existing=lineEditable.find(a=>kind==="search"?!!a.search:!a.search);
       const body=doc.sliceString(start,line.to);
@@ -726,7 +745,7 @@ export function createEditor({go,change,flash}) {
       // Create/edit fields are displayed in the same menu, not a second popup.
       showInlineAction(action);
       if(kind==="search"){queryInput.focus();queryInput.select();}
-      else urlInput.focus();
+      else if(!body.trim())labelInput.focus();else urlInput.focus();
       return;
     }
     hideLineActions();
@@ -1230,7 +1249,7 @@ export function createEditor({go,change,flash}) {
         const a=currentAction();
         if(a && a.dest!=="toggle" && a.end===view.state.selection.main.head)view.dispatch({effects:edit.of(-1)});
       }
-      if(isMobile())queueMicrotask(refreshActionUI);
+      if(isMobile()||!view.state.doc.lineAt(view.state.selection.main.head).text.trim())queueMicrotask(refreshActionUI);
       return;
     }
     if (event.altKey) {
@@ -1329,6 +1348,7 @@ export function createEditor({go,change,flash}) {
     if(lineMenu.contains(event.target)){clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;hoverGrace=false;return;}
     if(event.buttons||!selectionMenu.hidden){hideLineActions();return;}
     const row=textRow(event);
+    if(!row&&lineMenu.classList.contains("empty-line")&&rowAt(event)?.start===lineTarget?.from){clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;hoverGrace=false;return;}
     scheduleHover(row,event.clientX,approachingToolbar(event));
   });
   main.addEventListener("pointerleave",()=>{if(!isMobile()&&!lineMenu.classList.contains("has-editor"))scheduleHover(null);});

@@ -74,6 +74,9 @@
   #suggestions[hidden],#link-editor[hidden],#search-editor[hidden],#line-actions[hidden],#selection-actions[hidden] { display:none; }
   #line-actions { width:min(218px,calc(100vw - 16px)); max-height:calc(100dvh - 16px); overflow:auto; padding:5px; display:grid; gap:8px; }
   #line-actions:has(#section-trash-toggle:not([hidden])):not(.has-editor) { width:min(238px,calc(100vw - 16px)); }
+  #line-actions.empty-line:not(.has-editor) { width:min(150px,calc(100vw - 16px)); }
+  #line-actions.empty-line #line-action-buttons { width:min(100%,138px); }
+  #line-actions.empty-line .line-format-actions { grid-template-columns:repeat(4,minmax(0,1fr)); }
   #line-actions.has-editor { width:min(530px,calc(100vw - 16px)); grid-template-columns:minmax(0,1fr); align-items:start; }
   #line-actions #line-edit-fields { min-width:0; grid-row:2; border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent); padding:7px 3px 3px; }
   #line-actions #link-editor,#line-actions #search-editor { position:static; width:100%; max-width:none; border:0; border-radius:0; box-shadow:none; padding:0; background:transparent; gap:8px; }
@@ -122,7 +125,16 @@
   #suggestions .edit-shortcuts { border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent); border-radius:4px; margin-top:3px; font-size:13px; }
   #suggestions { max-height:min(45vh,280px); overflow:auto; }
   #shortcut-dialog { color:var(--ink); background:var(--paper); width:min(600px,calc(100vw - 24px)); max-height:min(80vh,650px); max-height:min(80dvh,650px); border:1px solid color-mix(in srgb,var(--ink) 18%,transparent); border-radius:15px; padding:20px; box-shadow:0 12px 50px #0003; font:14px/1.4 system-ui,sans-serif; }
-  #shortcut-dialog::backdrop { background:#0003; }
+  #shortcut-dialog::backdrop,#capture-setup::backdrop { background:#0003; }
+  #capture-setup { color:var(--ink); background:var(--paper); width:min(440px,calc(100vw - 24px)); border:1px solid color-mix(in srgb,var(--ink) 18%,transparent); border-radius:15px; padding:24px; box-shadow:0 12px 50px #0003; font:14px/1.5 system-ui,sans-serif; }
+  #capture-setup h2 { margin:0 0 10px; font-size:22px; }
+  #capture-setup p { margin:10px 0; }
+  #capture-setup a,#capture-setup button { display:inline-flex; align-items:center; border:1px solid var(--ink); border-radius:999px; padding:8px 14px; color:inherit; background:transparent; font:inherit; cursor:pointer; text-decoration:none; }
+  #capture-setup #capture-bookmark { background:var(--ink); color:var(--paper); cursor:grab; font-weight:600; }
+  #capture-setup #capture-close { border:0; position:absolute; top:10px; right:10px; padding:5px 9px; }
+  #capture-setup .capture-actions { display:flex; gap:8px; flex-wrap:wrap; margin:16px 0; }
+  #capture-setup details { margin-top:12px; }
+  #capture-setup summary { cursor:pointer; }
   #shortcut-dialog form { display:flex; flex-direction:column; max-height:min(calc(80dvh - 40px),610px); min-height:0; }
   #shortcut-dialog h2 { margin:0; font-size:20px; font-weight:650; }
   #shortcut-dialog p { margin:6px 0 14px; }
@@ -215,6 +227,14 @@
         <div><button type="button" data-cancel>Cancel</button><button type="submit">Save</button></div>
       </div>
     </form>
+  </dialog>
+  <dialog id="capture-setup" aria-labelledby="capture-title">
+    <button id="capture-close" aria-label="Close">×</button>
+    <h2 id="capture-title">Save to Linksaw</h2>
+    <p>Drag the bookmark to your bookmarks bar.</p>
+    <div class="capture-actions"><a id="capture-bookmark" draggable="true">Save to Linksaw</a></div>
+    <p>Click it while browsing to save the page link, or select text first. Your capture is added to the bottom of your whiteboard.</p>
+    <details><summary>Set up manually</summary><p>Copy the code, add a bookmark named Save to Linksaw, and paste it into the bookmark's URL field.</p><button id="capture-copy">Copy bookmark code</button></details>
   </dialog>
   <div id="status" role="status" aria-live="polite"></div>
 </main>
