@@ -644,12 +644,17 @@ export function createEditor({go,change,flash}) {
       return;
     }
     if(kind==="delete-line"){
+      const section=sectionTag(line.text);
+      const returnToAll=!!section&&view.state.field(focusedSection)?.from===line.from;
       const removal=deleteLineRange(doc,line);
       hideLineActions();
-      if(sectionTag(line.text))revealSections();
+      if(section)revealSections();
       view.dispatch({selection:{anchor:line.from+prefixOf(line.text).offset}});
-      view.dispatch({changes:removal,selection:{anchor:Math.min(removal.from,doc.length-(removal.to-removal.from))},annotations:isolateHistory.of("full"),userEvent:"delete.line"});
+      view.dispatch({changes:removal,
+        selection:{anchor:returnToAll?0:Math.min(removal.from,doc.length-(removal.to-removal.from))},
+        scrollIntoView:returnToAll,annotations:isolateHistory.of("full"),userEvent:"delete.line"});
       view.focus();
+      if(returnToAll)window.scrollTo(0,0);
       return;
     }
     if(kind==="page"){hideLineActions();applySection([line]);return;}
