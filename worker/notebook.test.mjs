@@ -413,9 +413,9 @@ test("active links reveal source, tasks keep their checkbox without changing dat
   assert.equal(task.editor.textContent,"-Call Mom");
   assert.equal(task.editor.querySelector(".task").getAttribute("aria-checked"),"false");
   task.key("Enter");
-  assert.equal(task.source(),"-Call Mom\n");
+  assert.equal(task.source(),"-Call Mom\n-");
   task.click(task.editor.querySelector(".task"));
-  assert.equal(task.source(),"-[x]Call Mom\n");
+  assert.equal(task.source(),"-[x]Call Mom\n-");
   assert.equal(task.editor.querySelector(".task").getAttribute("aria-checked"),"true");
 });
 
@@ -798,4 +798,29 @@ test("unknown search words dismiss autocomplete instead of showing only Edit sho
   assert.equal(window.document.querySelector("#suggestions").hidden,true);
   click(editor.querySelector(".search"));assert.equal(new URL(opened[0][0]).searchParams.get("q"),"toys");
   key("Enter");assert.equal(source(),"@toys\n");
+});
+
+test("Return continues task lists unchecked, preserves indentation and exits empty tasks",t=>{
+  for(const [original,continued,exited] of [
+    ["-Coffee","-Coffee\n-","-Coffee\n"],
+    ["-[x]Done","-[x]Done\n-","-[x]Done\n"],
+    ["  -Coffee","  -Coffee\n  -","  -Coffee\n  "],
+    ["-**Bold**","-**Bold**\n-","-**Bold**\n"],
+    ["-Google=https://google.com","-Google=https://google.com\n-","-Google=https://google.com\n"]
+  ]){
+    const {key,source,editor,opened}=notebook(t,original);
+    key("Enter");assert.equal(source(),continued);assert.equal(editor.querySelectorAll(".task").length,2);
+    assert.equal(editor.querySelectorAll(".task")[1].getAttribute("aria-checked"),"false");
+    key("Enter");assert.equal(source(),exited);assert.equal(editor.querySelectorAll(".task").length,1);
+    assert.equal(opened.length,0);
+  }
+});
+
+test("splitting a formatted task keeps both task markers and emphasis",t=>{
+  const {key,source,editor}=notebook(t,"-**Coffee**");
+  key("ArrowLeft");key("ArrowLeft");key("ArrowLeft");
+  key("Enter");
+  assert.equal(editor.querySelectorAll(".task").length,2);
+  assert.equal(editor.querySelectorAll("strong").length,2);
+  assert.equal(source().replace(/[-*\n]/g,""),"Coffee");
 });

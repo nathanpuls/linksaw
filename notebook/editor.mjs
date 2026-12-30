@@ -272,7 +272,7 @@ function deleteVisible(view,backward){
 // fits on one line. Preserve all user-entered visible text and native undo.
 const preserveEmphasis=EditorState.transactionFilter.of(tr=>{
   const event=tr.annotation(Transaction.userEvent)??"";
-  if(!tr.docChanged||!(/^(delete(?:\.|$)|input(?:\.(?:type|paste|complete))?$|move\.drop$)/.test(event)))return tr;
+  if(!tr.docChanged||!(/^(delete(?:\.|$)|input(?:\.(?:type|paste|complete|task))?$|move\.drop$)/.test(event)))return tr;
   const markers=tr.startState.field(layout).emphasisMarkers;
   if(!markers.length)return tr;
   const changed=[];
@@ -296,9 +296,11 @@ const preserveEmphasis=EditorState.transactionFilter.of(tr=>{
     const content=tr.newDoc.sliceString(innerStart,innerEnd);
     if(content===content.trim()&&content.length&&!/[*\n]/.test(content))continue;
     const marker=tr.startState.doc.sliceString(open.from,open.to);
-    const insert=content.split("\n").map(text=>{
-      const a=text.search(/\S/),b=text.trimEnd().length;
-      if(a<0||text.includes("*"))return text;
+    const insert=content.split("\n").map((text,index)=>{
+      const offset=event==="input.task"&&index>0?prefixOf(text).offset:0;
+      const visible=text.slice(offset),first=visible.search(/\S/),b=text.trimEnd().length;
+      if(first<0||visible.includes("*"))return text;
+      const a=offset+first;
       return text.slice(0,a)+marker+text.slice(a,b)+marker+text.slice(b);
     }).join("\n");
     repairs.push({from,to,insert});
@@ -430,14 +432,27 @@ export function createEditor({go,change,flash}) {
     if(suggestion && selected>=0) return chooseSuggestion();
     const pos=state.selection.main;
     const line=state.doc.lineAt(pos.head);
-    const data=state.field(layout);
+    const data=state.field(layout),prefix=prefixOf(line.text);
+    const nextTask=prefix.task?line.text.match(/^[ \t]*/)[0]+"-":"";
     if(line.from===data.editing && linePair(line.text) && (pos.empty||data.revising)) {
-      view.dispatch({changes:{from:line.to,insert:"\n"},selection:{anchor:line.to+1},
+      const insert="\n"+nextTask;
+      view.dispatch({changes:{from:line.to,insert},selection:{anchor:line.to+insert.length},
         effects:edit.of(-1),userEvent:"input.complete",scrollIntoView:true});
       return true;
     }
     // Without an explicitly selected suggestion, Return is a writing action, never navigation.
     hideSuggestions();
+    if(prefix.task&&state.selection.ranges.length===1&&pos.from>=line.from+prefix.offset&&pos.to<=line.to){
+      if(!line.text.slice(prefix.offset).trim()){
+        // A second Return on an empty task leaves a normal blank line.
+        const change=taskChange(line);
+        view.dispatch({changes:change,selection:{anchor:change.from},userEvent:"input.task",scrollIntoView:true});
+      }else{
+        const insert="\n"+nextTask;
+        view.dispatch({changes:{from:pos.from,to:pos.to,insert},selection:{anchor:pos.from+insert.length},userEvent:"input.task",scrollIntoView:true});
+      }
+      return true;
+    }
     return false;
   }
   function currentAction() {
