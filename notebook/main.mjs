@@ -57,8 +57,10 @@ Paste a URL to create a compact link. Option-click on desktop or press and hold 
 Select all and delete this note to start fresh.`;
 
 const V3_WELCOME = V2_WELCOME.replace("#Heading","!Heading").replace("/news links","#news links").replace("#/Ideas","!#Ideas");
-const WELCOME = V2_WELCOME.replace("/news links to a page. Tap it to create or open that page.","#news marks a section. Click a hashtag or its sidebar item to jump there.").replace("#/Ideas is a clickable heading.","#Ideas is a heading and a section anchor.");
+const WELCOME = V2_WELCOME.replace("/news links to a page. Tap it to create or open that page.","#news marks a section. Use the sidebar to jump there.").replace("#/Ideas is a clickable heading.","#Ideas is a heading and a section anchor.");
 
+// The URL anchor determines scroll position, not browser history restoration.
+if("scrollRestoration" in history)history.scrollRestoration="manual";
 const status = document.getElementById("status");
 let notebook = Object.create(null), timer, routing = 0;
 let storageWarning = "";
@@ -180,13 +182,14 @@ window.addEventListener("resize",()=>{
   if(window.innerWidth>800)closeMenu();
 });
 
-function show() {
+function show(anchor=null) {
   activeAnchor=null;
   closeMenu();
-  editor.show("home",notebook.home);
+  const target=anchor&&anchors().some(a=>a.name===anchor)?anchor:null;
+  editor.show("home",notebook.home,{focus:!target});
   updateMenu();
-  updateAddress();
-  window.scrollTo(0,0);
+  if(target)jump(target);
+  else{updateAddress();window.scrollTo(0,0);}
 }
 
 function parseRoute() {
@@ -223,6 +226,7 @@ async function unpack(snapshot) {
 async function route() {
   const id = ++routing;
   const {anchor,snapshot} = parseRoute();
+  document.documentElement.classList.toggle("restoring-anchor",!!anchor);
   clearTimeout(addressTimer);
   ++revision;
   // A shared snapshot is its own notebook. Opening it in another tab must
@@ -249,7 +253,12 @@ async function route() {
     editor.reset(); snapshotId=null; notebook=load();
   }
   initialized=true;
-  if(id === routing){show();if(anchor&&anchors().some(a=>a.name===anchor))jump(anchor);}
+  if(id === routing){
+    show(anchor);
+    if(anchor)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(id===routing)document.documentElement.classList.remove("restoring-anchor");
+    }));
+  }
 }
 
 let addressTimer, revision = 0;

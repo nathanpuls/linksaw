@@ -505,7 +505,11 @@ export function createEditor({go,change,flash}) {
   // belong to a different line from the editor caret. Use the same button
   // handlers for keyboard and mouse so editing, undo and validation agree.
   document.addEventListener("keydown",event=>{
-    if(lineMenu.hidden||!lineTarget||editingOverlay()||event.isComposing||event.defaultPrevented)return;
+    if(editingOverlay()||event.isComposing||event.defaultPrevented)return;
+    if(!selectionMenu.hidden&&event.key==="@"&&!event.metaKey&&!event.ctrlKey&&!event.altKey){
+      event.preventDefault();event.stopPropagation();if(!event.repeat)showBulkSearch();return;
+    }
+    if(lineMenu.hidden||!lineTarget)return;
     if(event.target.closest?.("input,textarea,select")||
        (event.target.isContentEditable&&!view.contentDOM.contains(event.target)))return;
     let action=null;
@@ -560,7 +564,7 @@ export function createEditor({go,change,flash}) {
   });
   selectionMenu.addEventListener("click",e=>{
     const kind=e.target.closest("button")?.dataset.format;
-    if(kind)formatSelection(kind);
+    if(kind==="search")showBulkSearch();else if(kind)formatSelection(kind);
   });
   document.addEventListener("pointerdown",event=>{
     if(!lineMenu.contains(event.target)){
@@ -694,7 +698,7 @@ export function createEditor({go,change,flash}) {
     if(lineFields.contains(form))parent.closest("main").append(form);
   }
   function closeLinkEditor() { popup.hidden=true; popupAction=null;restoreStandalone(popup); }
-  function closeSearchEditor(){searchPopup.hidden=true;searchAction=null;restoreStandalone(searchPopup);}
+  function closeSearchEditor(){searchPopup.hidden=true;searchAction=null;searchPopup.classList.remove("bulk");restoreStandalone(searchPopup);}
   function closeEditingForm(form){
     const embedded=lineFields.contains(form);
     if(form===popup)closeLinkEditor();else closeSearchEditor();
@@ -703,13 +707,53 @@ export function createEditor({go,change,flash}) {
   function canEditAction(action){return !!(action?.search||linkPair(action));}
   function showActionEditor(action){if(action?.search)showSearchEditor(action);else showLinkEditor(action);}
   function googleDefault(row){return row.name.toLowerCase()==="google"&&row.template===SEARCHES.Google;}
+  function populateSearchDestinations(){
+    const rows=getShortcuts();
+    const options=[{value:DEFAULT_GOOGLE,label:rows.some(row=>row.name.toLowerCase()==="google"&&!googleDefault(row))?"Google (default)":"Google"},...rows.filter(row=>!googleDefault(row)).map(row=>({value:row.name,label:row.name}))];
+    destinationInput.replaceChildren(...options.map(({value,label})=>{const el=document.createElement("option");el.value=value;el.textContent=label;return el;}));
+    return rows;
+  }
+  function showBulkSearch(){
+    const doc=view.state.doc,actions=[...view.state.field(layout).actions.values()];
+    const lines=selectionLines().flatMap(line=>{
+      const start=line.from+prefixOf(line.text).offset,body=line.text.slice(start-line.from).trim();
+      if(!body||sectionTag(line.text)||linePair(line.text))return [];
+      const action=actions.find(a=>a.start>=start&&a.end===line.to&&a.search);
+      if(!action&&actions.some(a=>a.start>=start&&a.end<=line.to&&a.dest!=="toggle"))return [];
+      const query=action?.search.query??body;
+      return query?[{from:start,to:line.to,query}]:[];
+    });
+    if(!lines.length)return;
+    const rect=selectionMenu.getBoundingClientRect();
+    hideLineActions();hideSelectionActions();closeLinkEditor();closeSearchEditor();
+    populateSearchDestinations();
+    const placeholder=document.createElement("option");
+    placeholder.value="";placeholder.textContent="Choose destination";placeholder.disabled=true;
+    destinationInput.prepend(placeholder);destinationInput.value="";
+    searchAction={bulk:lines,doc};
+    searchPopup.classList.add("bulk");searchPopup.hidden=false;queryInput.value="";queryInput.setCustomValidity("");
+    positionBox(searchPopup,rect);destinationInput.focus();
+    try{destinationInput.showPicker?.();}catch{}
+  }
+  function applyBulkSearch(){
+    const {bulk,doc}=searchAction??{};
+    const value=destinationInput.value;
+    if(!bulk||!value)return;
+    if(view.state.doc!==doc){closeSearchEditor();return;}
+    const rows=getShortcuts(),alias=value===DEFAULT_GOOGLE?rows.find(googleDefault)?.name:rows.find(r=>r.name===value)?.name;
+    if(!alias&&value!==DEFAULT_GOOGLE)return;
+    const changes=bulk.map(({from,to,query})=>{
+      const insert=alias?"@"+alias+" "+query:"@ "+query;
+      return {from,to,insert};
+    });
+    closeSearchEditor();view.dispatch({changes,annotations:isolateHistory.of("full"),userEvent:"input.format"});
+    view.focus();
+  }
   function showSearchEditor(action,embedded=false){
     if(!action?.search)return;
     hide();hideSuggestions();if(!embedded)hideLineActions();closeLinkEditor();
     if(embedded)lineFields.append(searchPopup);else restoreStandalone(searchPopup);
-    const rows=getShortcuts(),google=rows.find(googleDefault);
-    const options=[{value:DEFAULT_GOOGLE,label:rows.some(row=>row.name.toLowerCase()==="google"&&!googleDefault(row))?"Google (default)":"Google"},...rows.filter(row=>!googleDefault(row)).map(row=>({value:row.name,label:row.name}))];
-    destinationInput.replaceChildren(...options.map(({value,label})=>{const el=document.createElement("option");el.value=value;el.textContent=label;return el;}));
+    const rows=populateSearchDestinations();
     const meta=action.search;
     const row=rows.find(row=>row.name.toLowerCase()===meta.name.toLowerCase());
     const selected=meta.mode==="default"||row&&googleDefault(row)?DEFAULT_GOOGLE:row?.name;
@@ -725,6 +769,7 @@ export function createEditor({go,change,flash}) {
   searchPopup.addEventListener("submit",event=>{
     event.preventDefault();
     if(!searchAction)return;
+    if(searchAction.bulk){applyBulkSearch();return;}
     const {start,end,search,selected,original,doc}=searchAction;
     if(view.state.doc!==doc||view.state.sliceDoc(start,end)!==original){closeEditingForm(searchPopup);flash("The note changed. Open the search form again.");return;}
     const query=queryInput.value.trim(),value=destinationInput.value,rows=getShortcuts();
@@ -749,7 +794,7 @@ export function createEditor({go,change,flash}) {
     view.focus();
   });
   queryInput.addEventListener("input",()=>queryInput.setCustomValidity(""));
-  destinationInput.addEventListener("change",()=>queryInput.setCustomValidity(""));
+  destinationInput.addEventListener("change",()=>{queryInput.setCustomValidity("");if(searchAction?.bulk)applyBulkSearch();});
   searchPopup.querySelector("[type=button]").addEventListener("click",()=>{closeEditingForm(searchPopup);view.focus();});
   searchPopup.addEventListener("keydown",e=>{
     if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeEditingForm(searchPopup);view.focus();}
@@ -1111,7 +1156,7 @@ export function createEditor({go,change,flash}) {
   main.addEventListener("click",event=>{if(marginStart(event)!==null)event.preventDefault();});
   parent.addEventListener("focusout",()=>{hide();hideSuggestions();queueMicrotask(()=>{if (!view.hasFocus) finish();});});
   return {
-    show(name,text) {
+    show(name,text,{focus=true}={}) {
       pendingTitles.clear();
       revealSections();
       hide(); hideSuggestions();  hideLineActions();hideSelectionActions();closeLinkEditor();closeSearchEditor();
@@ -1121,7 +1166,7 @@ export function createEditor({go,change,flash}) {
       if (view) view.setState(state);
       else view = new EditorView({parent,state});
       document.title = name==="home" ? "Linksaw" : name+" — Linksaw";
-      if (!matchMedia("(pointer:coarse)").matches) view.focus();
+      if (focus&&!matchMedia("(pointer:coarse)").matches) view.focus();
       if(view.state.field(layout).focused!==view.hasFocus) view.dispatch({effects:syntaxFocus.of(view.hasFocus)});
       pages.set(name,view.state);
     },
