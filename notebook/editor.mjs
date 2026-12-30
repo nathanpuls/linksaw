@@ -2,7 +2,7 @@ import {EditorState, StateEffect, StateField, Transaction} from "@codemirror/sta
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory, deleteCharBackward, deleteCharForward} from "@codemirror/commands";
 import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink, toggleEmphasis} from "./format.mjs";
-import {sectionChange, taskChange, deleteLineRange, copyLineText} from "./line-actions.mjs";
+import {sectionChange, taskChange, deleteLineRange, clearSectionRange, copyLineText} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -340,6 +340,22 @@ export function createEditor({go,change,flash}) {
   const lineFields=document.getElementById("line-edit-fields");
   const lineEditSelect=document.getElementById("line-edit-select");
   let lineEditable=[],copyFeedbackTimer=null;
+  const sectionTrashToggle=document.getElementById("section-trash-toggle");
+  const sectionTrashMenu=document.getElementById("section-trash-menu");
+  const clearSectionButton=document.getElementById("clear-section");
+  function closeSectionTrashMenu(){
+    sectionTrashMenu.hidden=true;sectionTrashToggle.setAttribute("aria-expanded","false");
+  }
+  function showSectionTrashMenu(){
+    if(!lineTarget||lineMenu.hidden||sectionTrashToggle.hidden)return;
+    sectionTrashMenu.hidden=false;sectionTrashToggle.setAttribute("aria-expanded","true");
+    positionLineMenu();
+  }
+  sectionTrashToggle.addEventListener("pointerenter",()=>{if(!isMobile())showSectionTrashMenu();});
+  sectionTrashToggle.addEventListener("click",()=>{
+    if(isMobile()&&!sectionTrashMenu.hidden){closeSectionTrashMenu();positionLineMenu();}
+    else showSectionTrashMenu();
+  });
   const copyButton=lineMenu.querySelector('[data-line="copy-line"]');
   function markCopied(copied){
     copyButton.querySelector("[data-copy-icon]").toggleAttribute("hidden",copied);
@@ -432,7 +448,7 @@ export function createEditor({go,change,flash}) {
   function hideLineActions() {
     if(lineFields.contains(popup))closeLinkEditor();
     if(lineFields.contains(searchPopup))closeSearchEditor();
-    lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];
+    lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];closeSectionTrashMenu();
     clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;
     clearTimeout(copyFeedbackTimer);copyFeedbackTimer=null;markCopied(false);
     lineMenu.hidden=true;lineTarget=null;mobileToolbar=false;hoverAnchor=null;pendingHoverX=null;hide();
@@ -453,6 +469,15 @@ export function createEditor({go,change,flash}) {
     const {from,to,empty,head}=view.state.selection.main;
     if(editingOverlay() || !view.hasFocus){hideSelectionActions();if(isMobile())hideLineActions();return;}
     if(!empty) {
+      const line=view.state.doc.lineAt(from),tag=sectionTag(line.text);
+      const markerEnd=tag?line.from+tag.start+/^#[ \t]*/.exec(line.text.slice(tag.start))[0].length:0;
+      // Selecting a complete heading is a section action, not a partial
+      // text selection. Keep the full, familiar line toolbar available.
+      if(tag&&from<=markerEnd&&to===line.to){
+        hideSelectionActions();
+        let x=null;try{x=view.coordsAtPos(head)?.left??null;}catch{}
+        showLineAction(line,x);return;
+      }
       hideLineActions();
       selectionMenu.hidden=false;
       const oneLine=view.state.doc.lineAt(from).number===view.state.doc.lineAt(Math.max(from,to-1)).number;
@@ -537,6 +562,7 @@ export function createEditor({go,change,flash}) {
   }
   function showInlineAction(action){
     if(!action)return;
+    closeSectionTrashMenu();
     if(action.search)showSearchEditor(action,true);else showLinkEditor(action,true);
     lineFields.hidden=false;lineMenu.classList.add("has-editor");
     positionLineMenu();
@@ -567,7 +593,10 @@ export function createEditor({go,change,flash}) {
     const existing=lineActions.length>0;
     updateCopyLabel(line);
     const deleteButton=lineMenu.querySelector('[data-line="delete-line"]');
-    const deleteLabel=sectionTag(line.text)?"Delete section":"Delete line";
+    const section=sectionTag(line.text);
+    sectionTrashToggle.hidden=!section;closeSectionTrashMenu();
+    clearSectionButton.disabled=!clearSectionRange(view.state.doc,line);
+    const deleteLabel=section?"Delete section":"Delete line";
     deleteButton.title=deleteLabel+" (Delete)";deleteButton.setAttribute("aria-label",deleteLabel);
     lineMenu.querySelector('[data-line="task"]').setAttribute("aria-pressed",String(!!prefixOf(line.text).task));
     for(const kind of ["link","search","page"]){
@@ -624,7 +653,8 @@ export function createEditor({go,change,flash}) {
     if(!event.repeat)button.click();
   },true);
   lineMenu.addEventListener("click",e=>{
-    const kind=e.target.closest("button")?.dataset.line;
+    const button=e.target.closest("button");
+    const kind=button===clearSectionButton?"clear-section":button?.dataset.line;
     if(!kind)return;
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const doc=view.state.doc,line=doc.lineAt(lineTarget.from);
@@ -642,6 +672,14 @@ export function createEditor({go,change,flash}) {
         copyFeedbackTimer=setTimeout(()=>{if(lineTarget===target)hideLineActions();},550);
       },failed);
       return;
+    }
+    if(kind==="clear-section"){
+      const changes=clearSectionRange(doc,line);
+      hideLineActions();
+      if(!changes)return;
+      view.dispatch({selection:{anchor:line.from+prefixOf(line.text).offset}});
+      view.dispatch({changes,selection:{anchor:line.to+1},scrollIntoView:true,annotations:isolateHistory.of("full"),userEvent:"delete.section.contents"});
+      view.focus();return;
     }
     if(kind==="delete-line"){
       const section=sectionTag(line.text);

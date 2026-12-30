@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {EditorState, Text} from "@codemirror/state";
 import {history, isolateHistory, undo} from "@codemirror/commands";
-import {paragraphAt, removeLineRange, headingChange, deleteLineRange} from "../notebook/line-actions.mjs";
+import {paragraphAt, removeLineRange, headingChange, deleteLineRange, clearSectionRange} from "../notebook/line-actions.mjs";
 
 test("logical lines and blank-line-separated paragraphs are different ranges",()=>{
   const doc=Text.of(["First line","Second line","","Other paragraph",""]);
@@ -101,4 +101,15 @@ test("heading deletion removes only its entire section and undo restores it",()=
   }
   const doc=Text.of(["#Only","Text"]);
   assert.deepEqual(deleteLineRange(doc,doc.line(1)),{from:0,to:doc.length});
+});
+
+test("clear section keeps its heading and a blank writing line without touching other sections",()=>{
+  const doc=Text.of(["#One","**A**","-B","","#Two","C"]);
+  const first=clearSectionRange(doc,doc.line(1));
+  assert.equal(doc.replace(first.from,first.to,Text.of(first.insert.split("\n"))).toString(),"#One\n\n#Two\nC");
+  const last=clearSectionRange(doc,doc.line(5));
+  assert.equal(doc.replace(last.from,last.to,Text.of(last.insert.split("\n"))).toString(),"#One\n**A**\n-B\n\n#Two\n");
+  assert.equal(clearSectionRange(doc,doc.line(2)),null);
+  const empty=Text.of(["#Empty","","#Next"]);
+  assert.equal(clearSectionRange(empty,empty.line(1)),null);
 });

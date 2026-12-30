@@ -92,6 +92,14 @@ export function deleteLineRange(doc,line){
   return removeLineRange(doc,line.from,end.to);
 }
 
+// Clear body text only, keeping the heading and an empty line for writing.
+export function clearSectionRange(doc,line){
+  if(!sectionTag(line.text))return null;
+  const end=endOfSection(doc,line);
+  if(end===line.number||!doc.sliceString(line.to,doc.line(end).to).trim())return null;
+  return {from:line.to,to:doc.line(end).to,insert:"\n"};
+}
+
 // Copy a whole section from its heading; ordinary rows still copy only their
 // own source. Do not include the next heading or trailing separator lines.
 export function copyLineText(doc,line){
