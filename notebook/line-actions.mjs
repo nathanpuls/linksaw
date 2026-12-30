@@ -78,3 +78,13 @@ export function reorderSection(text,name,target,after=false){
   const anchor=prefix.length+blocks.slice(0,index).reduce((n,x)=>n+x.text.length+1,0);
   return {text:result,anchor};
 }
+
+// Copy a whole section from its heading; ordinary rows still copy only their
+// own source. Do not include the next heading or trailing separator lines.
+export function copyLineText(doc,line){
+  if(!sectionTag(line.text))return line.text;
+  let end=line.number;
+  while(end<doc.lines&&!sectionTag(doc.line(end+1).text))end++;
+  while(end>line.number&&!doc.line(end).text.trim())end--;
+  return doc.sliceString(line.from,doc.line(end).to);
+}

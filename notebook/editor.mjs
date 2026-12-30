@@ -2,7 +2,7 @@ import {EditorState, StateEffect, StateField, Transaction} from "@codemirror/sta
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory, deleteCharBackward, deleteCharForward} from "@codemirror/commands";
 import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink, emphasisActive, toggleEmphasis} from "./format.mjs";
-import {sectionChange, taskChange, removeLineRange} from "./line-actions.mjs";
+import {sectionChange, taskChange, removeLineRange, copyLineText} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -503,6 +503,9 @@ export function createEditor({go,change,flash}) {
     lineEditable=lineActions.filter(canEditAction);
     const body=line.text.slice(prefixOf(line.text).offset);
     const existing=lineActions.length>0;
+    const copyButton=lineMenu.querySelector('[data-line="copy-line"]');
+    const copyLabel=sectionTag(line.text)?"Copy section":"Copy line";
+    copyButton.title=copyLabel+" (C)";copyButton.setAttribute("aria-label",copyLabel);
     lineMenu.querySelector('[data-line="task"]').setAttribute("aria-pressed",String(!!prefixOf(line.text).task));
     for(const kind of ["bold","italic"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
@@ -561,7 +564,7 @@ export function createEditor({go,change,flash}) {
     const doc=view.state.doc,line=doc.lineAt(lineTarget.from);
     const start=line.from+prefixOf(line.text).offset;
     if(kind==="copy-line"){
-      const text=line.text;
+      const text=copyLineText(doc,line);
       hideLineActions();
       if(navigator.clipboard)navigator.clipboard.writeText(text).catch(()=>flash("Copy unavailable."));else flash("Copy unavailable.");
       return;
