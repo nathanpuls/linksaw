@@ -118,6 +118,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     if (dest) {
       actions.set(start, {start,end,dest,style,tooltip,search});
       attributes["data-start"] = String(start);
+      if(search)attributes["aria-label"]=search.query?search.name+" search: "+search.query:search.name;
       if(/^https?:\/\//i.test(dest))marks.push(Decoration.widget({widget:new Favicon(dest,start),side:-1}).range(start));
     }
     const tagName = style === "strong" || style === "em" ? style : "span";

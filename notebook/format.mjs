@@ -193,7 +193,9 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
     const query=(explicit?command[3]??"":quick?quick[2]:body).trim();
     mark("link search",start,from+text.length,destination,null,searchTooltip(name,destination,!!explicit,!explicit&&!!quick),{name,query,mode});
     if(command||quick){
-      const marker=/^@[ \t]*/.exec(body.slice(indentation))[0];
+      // A search with a query needs only its favicon and query as its label.
+      // A standalone shortcut (e.g. @YouTube) retains its homepage name.
+      const marker=(explicit&&query?/^@[a-z][\w-]*[ \t]+/i:/^@[ \t]*/).exec(body.slice(indentation))[0];
       mark("link-syntax",start,start+marker.length);
     }
     return;

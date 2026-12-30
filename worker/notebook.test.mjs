@@ -332,7 +332,7 @@ test("indented plain lines inherit the nearest @ shortcut group",t=>{
 
 test("explicit Google fallback, URLs and named values retain their own behavior in groups",t=>{
   const {editor,source}=notebook(t,"@Maps\n  @Random text\n  google.com\n  Site=https://example.com/\n  @Google cafes\n  boston");
-  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["Maps","Random text","Google cafes","boston"]);
+  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["Maps","Random text","cafes","boston"]);
   assert.equal(editor.querySelector(".named").textContent,"Site");
 });
 
@@ -436,7 +436,7 @@ test("Escape first dismisses autocomplete, then blurs and renders clean source",
 
 test("search marker hides on inactive line and reappears on the active line",t=>{
   const {editor,source,window,key,click,opened}=notebook(t,"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
-  assert.equal(editor.querySelector(".search").textContent,"Amazon wallet");
+  assert.equal(editor.querySelector(".search").textContent,"wallet");
   assert.equal(editor.querySelectorAll(".search")[1].textContent,"Maps");
   assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");
   key("ArrowLeft");
@@ -756,4 +756,14 @@ test("external links get one favicon, anchors and copy values get none",t=>{
   assert.ok(urls.every(u=>!u.href.includes("private")&&!u.href.includes("token")&&!u.href.includes("abc")));
   assert.equal(editor.querySelector(".heading .link-favicon"),null);
   assert.ok(source().includes("token=abc"));
+});
+
+test("explicit searches show only the query beside the favicon, but home shortcuts keep names",t=>{
+  const input="@Amazon tiny duck\n@YouTube funny otters\n@Google coffee\n@YouTube\n@Maps Houston";
+  const {editor,click,opened,source}=notebook(t,input);
+  const links=[...editor.querySelectorAll(".search")];
+  assert.deepEqual(links.map(e=>e.textContent),["tiny duck","funny otters","coffee","YouTube","Houston"]);
+  assert.equal(links[0].getAttribute("aria-label"),"Amazon search: tiny duck");
+  click(links[0]);assert.equal(new URL(opened[0][0]).searchParams.get("k"),"tiny duck");
+  assert.equal(source(),input);
 });
