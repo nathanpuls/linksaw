@@ -21,7 +21,7 @@ export function captureText(params,token){
 }
 export function appendCapture(board,item){
   if(!board.trim())return item;
-  return board+(board.endsWith("\n\n")?"":board.endsWith("\n")?"\n":"\n\n")+item;
+  return board+(board.endsWith("\n")?"":"\n")+item;
 }
 export function bookmarklet(token,origin="https://linksaw.com"){
   // Only explicit user selection plus page title/URL. No fetching or
