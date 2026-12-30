@@ -996,6 +996,17 @@ export function createEditor({go,change,flash}) {
     if(!explicitLabel)void enrichTitle(v,from,insert,value);
     return true;
   }
+  function copyHeadingSelection(event,v){
+    if(!event.clipboardData)return false;
+    const {from,to,empty}=v.state.selection.main;
+    const line=v.state.doc.lineAt(from),section=sectionTag(line.text);
+    if(!section||to>line.to||v.state.selection.ranges.length!==1)return false;
+    const markerStart=line.from+section.start;
+    const markerEnd=markerStart+/^#[ \t]*/.exec(line.text.slice(section.start))[0].length;
+    if(!empty&&(from>=markerEnd||to<=markerStart))return false;
+    const text=empty?section.name:v.state.doc.sliceString(from,Math.max(from,Math.min(to,markerStart)))+v.state.doc.sliceString(Math.min(to,Math.max(from,markerEnd)),to);
+    event.clipboardData.setData("text/plain",text);event.preventDefault();return true;
+  }
   const keys = [
     {key:"Backspace",run:v=>deleteTaskMarker(v,true)||deleteVisible(v,true)},
     {key:"Delete",run:v=>deleteTaskMarker(v,false)||deleteVisible(v,false)},
@@ -1025,7 +1036,7 @@ export function createEditor({go,change,flash}) {
       history(),layout,focusedSection,preserveEmphasis,EditorView.lineWrapping,
       EditorView.contentAttributes.of({"aria-label":"Linksaw — "+name,spellcheck:"false",autocapitalize:"off",autocomplete:"off"}),
       keymap.of([...keys,...historyKeymap,...defaultKeymap]),
-      EditorView.domEventHandlers({paste:smartPaste}),
+      EditorView.domEventHandlers({paste:smartPaste,copy:copyHeadingSelection}),
       EditorView.updateListener.of(update=>{
         if(update.focusChanged || update.selectionSet || update.docChanged)queueMicrotask(()=>{
           if(view===update.view && view.state.field(layout).focused!==view.hasFocus) view.dispatch({effects:syntaxFocus.of(view.hasFocus)});

@@ -78,7 +78,7 @@ test("sidebar reorder moves full sections, preserving preamble, text, and final 
 test("copy from a heading includes its title and all section lines, not the next heading",async()=>{
   const {copyLineText}=await import("../notebook/line-actions.mjs");
   const doc=Text.of(["#Weekend adventures","@Maps tacos","-Buy coffee","","#Next","Done",""]);
-  assert.equal(copyLineText(doc,doc.line(1)),"#Weekend adventures\n@Maps tacos\n-Buy coffee");
+  assert.equal(copyLineText(doc,doc.line(1)),"Weekend adventures\n@Maps tacos\n-Buy coffee");
   assert.equal(copyLineText(doc,doc.line(2)),"@Maps tacos");
-  assert.equal(copyLineText(doc,doc.line(5)),"#Next\nDone");
+  assert.equal(copyLineText(doc,doc.line(5)),"Next\nDone");
 });
