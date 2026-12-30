@@ -1035,13 +1035,18 @@ export function createEditor({go,change,flash}) {
     }
   }
   window.addEventListener("wheel",revealSections,{passive:true,capture:true});
-  window.addEventListener("touchmove",revealSections,{passive:true,capture:true});
+  // A mobile browser may emit delayed scroll events while its address bar
+  // settles or the editor aligns a section. Reveal only on a deliberate
+  // page swipe, not as a result of opening or scrolling the sidebar.
+  window.addEventListener("touchmove",event=>{
+    if(!document.getElementById("page-sidebar")?.contains(event.target))revealSections();
+  },{passive:true,capture:true});
   window.addEventListener("keydown",event=>{
     if(["PageUp","PageDown","Home","End","ArrowUp","ArrowDown"," "].includes(event.key)&&!view?.hasFocus)revealSections();
   },true);
   window.addEventListener("scroll",()=>{
     hide();
-    if(focusScrollReady&&window.scrollY!==focusScrollY)revealSections();
+    if(!isMobile()&&focusScrollReady&&Math.abs(window.scrollY-focusScrollY)>2)revealSections();
   },true);
   window.addEventListener("blur",()=>{hide();hideSuggestions();});
   document.addEventListener("visibilitychange",()=>{if(document.hidden){hide();hideSuggestions();}});
