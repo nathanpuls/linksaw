@@ -1,6 +1,6 @@
-import {EditorState, StateEffect, StateField} from "@codemirror/state";
+import {EditorState, StateEffect, StateField, Transaction} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
-import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory} from "@codemirror/commands";
+import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory, deleteCharBackward, deleteCharForward} from "@codemirror/commands";
 import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink, emphasisActive, toggleEmphasis} from "./format.mjs";
 import {sectionChange, taskChange, removeLineRange} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
@@ -82,7 +82,7 @@ class Task extends WidgetType {
 // Text, clipboard selections, undo and shared snapshots always use the source.
 // Replacement widgets affect the display only; source is shown for editable links and tasks.
 function format(doc, editing = -1, revising = false, activeLine = -1, focused = false, caret = -1) {
-  const marks = [], replacements = [], actions = new Map();
+  const marks = [], replacements = [], actions = new Map(), emphasisMarkers=[];
   // A caret to the right is not an edit of the link. A caret before or
   // inside its source (or an actual text edit) reveals that source.
   function expanded(start,end,wholeLine=false){
@@ -97,6 +97,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     // Formatting punctuation is never exposed by moving the caret.
     // The document and undo history retain it for formatting toggles.
     if(style==="heading-syntax"||style==="emphasis-syntax"){
+      if(style==="emphasis-syntax")emphasisMarkers.push({from:start,to:end});
       const range=Decoration.replace({}).range(start,end);
       marks.push(range);replacements.push(range);
       return;
@@ -142,7 +143,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     const group=searchGroup(text);
     if(group)groups.push({depth,name:group});
   }
-  return {editing,revising,activeLine,focused,caret,actions,decorations:Decoration.set(marks,true),atoms:Decoration.set(replacements)};
+  return {editing,revising,activeLine,focused,caret,actions,emphasisMarkers,decorations:Decoration.set(marks,true),atoms:Decoration.set(replacements)};
 }
 
 const layout = StateField.define({
@@ -170,6 +171,65 @@ const layout = StateField.define({
     EditorView.decorations.from(field, data => data.decorations),
     EditorView.atomicRanges.of(view => view.state.field(field).atoms),
   ],
+});
+
+// Hidden emphasis punctuation is not editable text. At either boundary,
+// Backspace/Delete skips over the invisible marker to the visible character
+// (or newline) instead of leaving the other half of the syntax exposed.
+function deleteVisible(view,backward){
+  const selection=view.state.selection.main;
+  if(!selection.empty)return false;
+  const markers=view.state.field(layout).emphasisMarkers;
+  let pos=selection.head;
+  while(true){
+    const marker=markers.find(m=>backward?m.from<pos&&pos<=m.to:m.from<=pos&&pos<m.to);
+    if(!marker)break;
+    pos=backward?marker.from:marker.to;
+  }
+  if(pos===selection.head)return false;
+  view.dispatch({selection:{anchor:pos},userEvent:"select.keyboard"});
+  (backward?deleteCharBackward:deleteCharForward)(view);
+  return true;
+}
+
+// Range deletion, cut, paste, and mobile editing do not necessarily use the
+// keyboard commands. Repair a matched emphasis pair within the same edit if
+// either invisible marker was deleted, or if its remaining text no longer
+// fits on one line. Preserve all user-entered visible text and native undo.
+const preserveEmphasis=EditorState.transactionFilter.of(tr=>{
+  const event=tr.annotation(Transaction.userEvent)??"";
+  if(!tr.docChanged||!(/^(delete(?:\.|$)|input(?:\.(?:type|paste|complete))?$|move\.drop$)/.test(event)))return tr;
+  const markers=tr.startState.field(layout).emphasisMarkers;
+  if(!markers.length)return tr;
+  const changed=[];
+  tr.changes.iterChanges((from,to)=>changed.push({from,to}));
+  const repairs=[];
+  for(let i=0;i+1<markers.length;i+=2){
+    const open=markers[i],close=markers[i+1];
+    if(!changed.some(c=>c.from<close.to&&c.to>open.from))continue;
+    const touched=m=>changed.some(c=>c.from<m.to&&c.to>m.from&&c.from<c.to || c.from===c.to&&m.from<c.from&&c.from<m.to);
+    if(touched(open)||touched(close)){
+      for(const marker of [open,close])for(let n=marker.from;n<marker.to;n++){
+        if(changed.some(c=>c.from<=n&&n<c.to))continue;
+        const p=tr.changes.mapPos(n,1);
+        if(tr.newDoc.sliceString(p,p+1)==="*")repairs.push({from:p,to:p+1});
+      }
+      continue;
+    }
+    const from=tr.changes.mapPos(open.from,1),innerStart=tr.changes.mapPos(open.to,-1);
+    const innerEnd=tr.changes.mapPos(close.from,1),to=tr.changes.mapPos(close.to,-1);
+    if(innerStart>innerEnd)continue;
+    const content=tr.newDoc.sliceString(innerStart,innerEnd);
+    if(content===content.trim()&&content.length&&!/[*\n]/.test(content))continue;
+    const marker=tr.startState.doc.sliceString(open.from,open.to);
+    const insert=content.split("\n").map(text=>{
+      const a=text.search(/\S/),b=text.trimEnd().length;
+      if(a<0||text.includes("*"))return text;
+      return text.slice(0,a)+marker+text.slice(a,b)+marker+text.slice(b);
+    }).join("\n");
+    repairs.push({from,to,insert});
+  }
+  return repairs.length?[tr,{changes:repairs.sort((a,b)=>a.from-b.from),sequential:true}]:tr;
 });
 
 // Keep the full document and its geometry intact. Focus only changes the
@@ -798,6 +858,8 @@ export function createEditor({go,change,flash}) {
     return true;
   }
   const keys = [
+    {key:"Backspace",run:v=>deleteVisible(v,true)},
+    {key:"Delete",run:v=>deleteVisible(v,false)},
     {key:"ArrowDown",run:()=>stepSuggestion(1)},
     {key:"ArrowUp",run:()=>stepSuggestion(-1)},
     {key:"Tab",run:v=>suggestion?chooseSuggestion():indentMore(v)},
@@ -821,7 +883,7 @@ export function createEditor({go,change,flash}) {
   ];
   function stateFor(name,text,anchor=text.length) {
     return EditorState.create({doc:text,selection:{anchor},extensions:[
-      history(),layout,focusedSection,EditorView.lineWrapping,
+      history(),layout,focusedSection,preserveEmphasis,EditorView.lineWrapping,
       EditorView.contentAttributes.of({"aria-label":"Linksaw — "+name,spellcheck:"false",autocapitalize:"off",autocomplete:"off"}),
       keymap.of([...keys,...historyKeymap,...defaultKeymap]),
       EditorView.domEventHandlers({paste:smartPaste}),
