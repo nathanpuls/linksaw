@@ -494,6 +494,19 @@ export function createEditor({go,change,flash}) {
     positionLineMenu();
   }
   lineEditSelect.addEventListener("change",()=>showInlineAction(lineEditable[Number(lineEditSelect.value)]));
+  function copyTarget(line){
+    if(sectionTag(line.text))return {label:"Copy section",text:copyLineText(view.state.doc,line)};
+    const url=a=>{const href=a?.pair?.href??a?.dest;return /^https?:\/\//i.test(href??"")?href:null;};
+    const inLine=a=>a&&a.start>=line.from&&a.end<=line.to;
+    const bodyStart=line.from+prefixOf(line.text).offset;
+    const full=[...view.state.field(layout).actions.values()].find(a=>inLine(a)&&a.start===bodyStart&&a.end>=line.from+line.text.trimEnd().length&&url(a));
+    const href=url(inLine(hovered)?hovered:null)??url(full);
+    return href?{label:"Copy link",text:href}:{label:"Copy line",text:line.text};
+  }
+  function updateCopyLabel(line){
+    const button=lineMenu.querySelector('[data-line="copy-line"]'),{label}=copyTarget(line);
+    button.title=label+" (C)";button.setAttribute("aria-label",label);
+  }
   function openLineMenu(){
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
     const line=view.state.doc.lineAt(lineTarget.from);
@@ -503,9 +516,7 @@ export function createEditor({go,change,flash}) {
     lineEditable=lineActions.filter(canEditAction);
     const body=line.text.slice(prefixOf(line.text).offset);
     const existing=lineActions.length>0;
-    const copyButton=lineMenu.querySelector('[data-line="copy-line"]');
-    const copyLabel=sectionTag(line.text)?"Copy section":"Copy line";
-    copyButton.title=copyLabel+" (C)";copyButton.setAttribute("aria-label",copyLabel);
+    updateCopyLabel(line);
     lineMenu.querySelector('[data-line="task"]').setAttribute("aria-pressed",String(!!prefixOf(line.text).task));
     for(const kind of ["bold","italic"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
@@ -564,7 +575,7 @@ export function createEditor({go,change,flash}) {
     const doc=view.state.doc,line=doc.lineAt(lineTarget.from);
     const start=line.from+prefixOf(line.text).offset;
     if(kind==="copy-line"){
-      const text=copyLineText(doc,line);
+      const {text}=copyTarget(line);
       hideLineActions();
       if(navigator.clipboard)navigator.clipboard.writeText(text).catch(()=>flash("Copy unavailable."));else flash("Copy unavailable.");
       return;
@@ -1005,7 +1016,11 @@ export function createEditor({go,change,flash}) {
     // The destination is part of the hover toolbar, never its own floating popup.
     if(lineMenu.hidden || (lineTarget && action && view.state.doc.lineAt(action.start).from===lineTarget.from)){
       showDestination(action);
-      if(!lineMenu.hidden)positionLineMenu();
+      if(!lineMenu.hidden){updateCopyLabel(view.state.doc.lineAt(lineTarget.from));positionLineMenu();}
+    }else if(!lineMenu.hidden&&lineTarget){
+      const row=event.target.closest?.(".cm-line");
+      const at=rowAt(event);
+      if(row&&at?.start===lineTarget.from){showDestination(null);updateCopyLabel(view.state.doc.lineAt(lineTarget.from));positionLineMenu();}
     }
   });
   parent.addEventListener("pointerleave",event=>{
