@@ -43,6 +43,18 @@ class Favicon extends WidgetType{
   ignoreEvent(){return false;}
 }
 
+class SearchHome extends WidgetType{
+  constructor(href,from,name){super();this.href=href;this.from=from;this.name=name;}
+  eq(other){return this.href===other.href&&this.from===other.from&&this.name===other.name;}
+  toDOM(){
+    const icon=linkIcon(this.href,this.from);
+    icon.classList.add("link","search","search-home");
+    icon.removeAttribute("aria-hidden");
+    icon.setAttribute("role","link");icon.setAttribute("aria-label",this.name);
+    return icon;
+  }
+  ignoreEvent(){return false;}
+}
 class Label extends WidgetType {
   constructor(pair, from) { super(); this.pair = pair; this.from = from; }
   eq(other) {
@@ -119,6 +131,11 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
       actions.set(start, {start,end,dest,style,tooltip,search});
       attributes["data-start"] = String(start);
       if(search)attributes["aria-label"]=search.query?search.name+" search: "+search.query:search.name;
+      if(search?.mode==="explicit"&&!search.query&&!expanded(start,end,true)){
+        const range=Decoration.replace({widget:new SearchHome(dest,start,search.name)}).range(start,end);
+        marks.push(range);replacements.push(range);
+        return;
+      }
       if(/^https?:\/\//i.test(dest))marks.push(Decoration.widget({widget:new Favicon(dest,start),side:-1}).range(start));
     }
     const tagName = style === "strong" || style === "em" ? style : "span";
@@ -1024,6 +1041,7 @@ export function createEditor({go,change,flash}) {
     const row=rowAt(event);
     const node=event.target.closest?.(".cm-line");
     if(!row||!node||!view.state.doc.lineAt(row.start).text.trim())return null;
+    if(event.target.closest?.(".search-home"))return row;
     // Test rendered text ranges, not the full-width CodeMirror line box.
     // Each wrapped visual line has its own range rectangle.
     const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);

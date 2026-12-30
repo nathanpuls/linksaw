@@ -319,7 +319,7 @@ test("indented plain lines inherit the nearest @ shortcut group",t=>{
   const home="@Maps \n  houston\n  austin\n  @YouTube\n    live music\n  los angeles\nOutside";
   const {editor,click,opened,source,key}=notebook(t,home);
   const links=Array.from(editor.querySelectorAll(".search"));
-  assert.deepEqual(links.map(n=>n.textContent.trim()),["Maps","houston","austin","YouTube","live music","los angeles"]);
+  assert.deepEqual(links.map(n=>n.textContent.trim()),["","houston","austin","","live music","los angeles"]);
   for(const node of links)click(node);
   assert.equal(opened[0][0],"https://www.google.com/maps/");
   assert.equal(new URL(opened[1][0]).searchParams.get("query"),"houston");
@@ -332,7 +332,7 @@ test("indented plain lines inherit the nearest @ shortcut group",t=>{
 
 test("explicit Google fallback, URLs and named values retain their own behavior in groups",t=>{
   const {editor,source}=notebook(t,"@Maps\n  @Random text\n  google.com\n  Site=https://example.com/\n  @Google cafes\n  boston");
-  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["Maps","Random text","cafes","boston"]);
+  assert.deepEqual([...editor.querySelectorAll(".search")].map(n=>n.textContent),["","Random text","cafes","boston"]);
   assert.equal(editor.querySelector(".named").textContent,"Site");
 });
 
@@ -437,7 +437,7 @@ test("Escape first dismisses autocomplete, then blurs and renders clean source",
 test("search marker hides on inactive line and reappears on the active line",t=>{
   const {editor,source,window,key,click,opened}=notebook(t,"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
   assert.equal(editor.querySelector(".search").textContent,"wallet");
-  assert.equal(editor.querySelectorAll(".search")[1].textContent,"Maps");
+  assert.equal(editor.querySelectorAll(".search")[1].textContent,"");
   assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");
   key("ArrowLeft");
   assert.equal(editor.querySelectorAll(".search")[3].textContent,"@coffee shops");
@@ -758,12 +758,21 @@ test("external links get one favicon, anchors and copy values get none",t=>{
   assert.ok(source().includes("token=abc"));
 });
 
-test("explicit searches show only the query beside the favicon, but home shortcuts keep names",t=>{
+test("explicit searches show only the query beside the favicon, and home shortcuts show only the favicon",t=>{
   const input="@Amazon tiny duck\n@YouTube funny otters\n@Google coffee\n@YouTube\n@Maps Houston";
   const {editor,click,opened,source}=notebook(t,input);
   const links=[...editor.querySelectorAll(".search")];
-  assert.deepEqual(links.map(e=>e.textContent),["tiny duck","funny otters","coffee","YouTube","Houston"]);
+  assert.deepEqual(links.map(e=>e.textContent),["tiny duck","funny otters","coffee","","Houston"]);
   assert.equal(links[0].getAttribute("aria-label"),"Amazon search: tiny duck");
   click(links[0]);assert.equal(new URL(opened[0][0]).searchParams.get("k"),"tiny duck");
+  assert.equal(source(),input);
+});
+
+test("an explicit search with a query establishes the destination for indented follow-ups",t=>{
+  const input="@Maps Best tacos in Houston\n  Pickleball courts\n  Ice cream near Kingwood\nNormal note";
+  const {editor,click,opened,source}=notebook(t,input);
+  const links=[...editor.querySelectorAll(".search")];
+  assert.deepEqual(links.map(e=>e.textContent.trim()),["Best tacos in Houston","Pickleball courts","Ice cream near Kingwood"]);
+  for(const [i,link] of links.entries()){click(link);assert.equal(new URL(opened[i][0]).searchParams.get("query"),link.textContent.trim());}
   assert.equal(source(),input);
 });

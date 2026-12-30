@@ -103,7 +103,7 @@ export function linePair(text) {
 
 export function searchGroup(text) {
   const body=text.slice(prefixOf(text).offset);
-  const parent=/^@([a-z][\w-]*)\s*$/i.exec(body);
+  const parent=/^@([a-z][\w-]*)(?:\s+.*)?$/i.exec(body);
   return parent && searchAddress(parent[1]) ? parent[1] : null;
 }
 
@@ -192,9 +192,9 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
     const mode=explicit?"explicit":quick?"default":"inherited";
     const query=(explicit?command[3]??"":quick?quick[2]:body).trim();
     mark("link search",start,from+text.length,destination,null,searchTooltip(name,destination,!!explicit,!explicit&&!!quick),{name,query,mode});
-    if(command||quick){
-      // A search with a query needs only its favicon and query as its label.
-      // A standalone shortcut (e.g. @YouTube) retains its homepage name.
+    if((command||quick)&&!(explicit&&!query)){
+      // Searches display only their query beside the favicon. Standalone
+      // shortcuts are rendered as a single icon widget by the editor.
       const marker=(explicit&&query?/^@[a-z][\w-]*[ \t]+/i:/^@[ \t]*/).exec(body.slice(indentation))[0];
       mark("link-syntax",start,start+marker.length);
     }
