@@ -341,7 +341,7 @@ export function createEditor({go,change,flash}) {
   const lineEditSelect=document.getElementById("line-edit-select");
   let lineEditable=[];
   const selectionMenu=document.getElementById("selection-actions");
-  let lineTarget=null, hoverTimer=null, hoverFrom=null, mobileToolbar=false;
+  let lineTarget=null, hoverTimer=null, hoverFrom=null, mobileToolbar=false,hoverAnchor=null;
   const searchPopup=document.querySelector("#search-editor");
   const destinationInput=searchPopup.querySelector("[name=destination]");
   const queryInput=searchPopup.querySelector("[name=query]");
@@ -515,7 +515,14 @@ export function createEditor({go,change,flash}) {
     lineMenu.style.maxHeight=Math.max(100,height-16)+"px";
     const w=lineMenu.offsetWidth,h=lineMenu.offsetHeight;
     const content=view.contentDOM.getBoundingClientRect();
-    lineMenu.style.left=Math.max(8,Math.min(content.left,innerWidth-w-8))+"px";
+    let left=content.left;
+    if(!isMobile()&&hoverAnchor?.from===lineTarget.from){
+      const menuRect=lineMenu.getBoundingClientRect();
+      const copyRect=lineMenu.querySelector('[data-line="copy-line"]').getBoundingClientRect();
+      const offset=copyRect.left-menuRect.left+copyRect.width/2;
+      left=hoverAnchor.x-offset;
+    }
+    lineMenu.style.left=Math.max(8,Math.min(left,innerWidth-w-8))+"px";
     // Keep the toolbar next to the row so the pointer can move straight into it.
     lineMenu.style.top=Math.max(8,bottom+h+8<=height?bottom:top-h)+"px";
   }
@@ -1218,7 +1225,12 @@ export function createEditor({go,change,flash}) {
     if(isMobile()||lineMenu.classList.contains("has-editor"))return;
     if(lineMenu.contains(event.target)){clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;return;}
     if(event.buttons||!selectionMenu.hidden){hideLineActions();return;}
-    scheduleHover(textRow(event));
+    const row=textRow(event);
+    if(row){
+      hoverAnchor={from:row.start,x:event.clientX};
+      if(lineTarget?.from===row.start&&!lineMenu.hidden)positionLineMenu();
+    }
+    scheduleHover(row);
   });
   main.addEventListener("pointerleave",()=>{if(!isMobile()&&!lineMenu.classList.contains("has-editor"))scheduleHover(null);});
   window.addEventListener("scroll",event=>{if(lineMenu.classList.contains("has-editor")){if(!lineMenu.contains(event.target))positionLineMenu();return;}hideLineActions();hideSelectionActions();if(isMobile())queueMicrotask(refreshActionUI);},true);
@@ -1242,6 +1254,7 @@ export function createEditor({go,change,flash}) {
     if(action){
       hideSelectionActions();
       const line=view.state.doc.lineAt(down.start);
+      hoverAnchor={from:line.from,x:down.x};
       showLineAction(line);if(lineEditable.length)showInlineAction(lineEditable[0]);return;
     }
     const line=view.state.doc.lineAt(down.start),heading=prefixOf(line.text).heading;
