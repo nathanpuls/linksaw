@@ -79,13 +79,25 @@ export function reorderSection(text,name,target,after=false){
   return {text:result,anchor};
 }
 
+function endOfSection(doc,line){
+  let end=line.number;
+  while(end<doc.lines&&!sectionTag(doc.line(end+1).text))end++;
+  return end;
+}
+
+// Deleting a heading removes the entire section, including its separator,
+// but never the next heading. Other rows keep ordinary line deletion.
+export function deleteLineRange(doc,line){
+  const end=sectionTag(line.text)?doc.line(endOfSection(doc,line)):line;
+  return removeLineRange(doc,line.from,end.to);
+}
+
 // Copy a whole section from its heading; ordinary rows still copy only their
 // own source. Do not include the next heading or trailing separator lines.
 export function copyLineText(doc,line){
   const section=sectionTag(line.text);
   if(!section)return line.text;
-  let end=line.number;
-  while(end<doc.lines&&!sectionTag(doc.line(end+1).text))end++;
+  let end=endOfSection(doc,line);
   while(end>line.number&&!doc.line(end).text.trim())end--;
   const title=section.name;
   return title+doc.sliceString(line.to,doc.line(end).to);

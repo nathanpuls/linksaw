@@ -652,7 +652,7 @@ test("legacy headings migrate to hidden-syntax sections without retaining old ba
   assert.equal(editor.querySelector(".heading").textContent,"Heading");
   assert.equal(source(),"#Heading\n#Subheading");
   assert.equal(window.localStorage.getItem("linksaw.notebook.v3.before-sections"),null);
-  assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,8);
+  assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,6);
   assert.equal(window.document.querySelector("#page-editor"),null);
   assert.equal(window.document.querySelector("#line-actions-toggle"),null);
   assert.ok(window.document.querySelector("#line-actions").contains(window.document.querySelector("#preview")));

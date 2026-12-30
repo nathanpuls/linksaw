@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {EditorState, Text} from "@codemirror/state";
 import {history, isolateHistory, undo} from "@codemirror/commands";
-import {paragraphAt, removeLineRange, headingChange} from "../notebook/line-actions.mjs";
+import {paragraphAt, removeLineRange, headingChange, deleteLineRange} from "../notebook/line-actions.mjs";
 
 test("logical lines and blank-line-separated paragraphs are different ranges",()=>{
   const doc=Text.of(["First line","Second line","","Other paragraph",""]);
@@ -81,4 +81,24 @@ test("copy from a heading includes its title and all section lines, not the next
   assert.equal(copyLineText(doc,doc.line(1)),"Weekend adventures\n@Maps tacos\n-Buy coffee");
   assert.equal(copyLineText(doc,doc.line(2)),"@Maps tacos");
   assert.equal(copyLineText(doc,doc.line(5)),"Next\nDone");
+});
+
+test("heading deletion removes only its entire section and undo restores it",()=>{
+  const original="Preamble\n#First\n**A**\n-B\n\n#Middle\nC\n\n#Last\nD\n";
+  for(const [line,expected] of [
+    [2,"Preamble\n#Middle\nC\n\n#Last\nD\n"],
+    [6,"Preamble\n#First\n**A**\n-B\n\n#Last\nD\n"],
+    [9,"Preamble\n#First\n**A**\n-B\n\n#Middle\nC\n"],
+    [3,"Preamble\n#First\n-B\n\n#Middle\nC\n\n#Last\nD\n"]
+  ]){
+    let state=EditorState.create({doc:original,extensions:[history()]});
+    const dispatch=tr=>{state=tr.state;};
+    const changes=deleteLineRange(state.doc,state.doc.line(line));
+    dispatch(state.update({changes,annotations:isolateHistory.of("full"),userEvent:"delete.line"}));
+    assert.equal(state.doc.toString(),expected);
+    assert.equal(undo({state,dispatch}),true);
+    assert.equal(state.doc.toString(),original);
+  }
+  const doc=Text.of(["#Only","Text"]);
+  assert.deepEqual(deleteLineRange(doc,doc.line(1)),{from:0,to:doc.length});
 });

@@ -1,8 +1,8 @@
 import {EditorState, StateEffect, StateField, Transaction} from "@codemirror/state";
 import {EditorView, Decoration, WidgetType, keymap} from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap, insertNewline, indentMore, indentLess, isolateHistory, deleteCharBackward, deleteCharForward} from "@codemirror/commands";
-import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink, emphasisActive, toggleEmphasis} from "./format.mjs";
-import {sectionChange, taskChange, removeLineRange, copyLineText} from "./line-actions.mjs";
+import {linePair, prefixOf, sectionTag, formatLine, searchGroup, webAddress, compactLabel, safeLinkLabel, youtubeVideoId, pastedLinkTitle, titledLink, toggleEmphasis} from "./format.mjs";
+import {sectionChange, taskChange, deleteLineRange, copyLineText} from "./line-actions.mjs";
 import {SEARCH_KEY, getShortcuts, saveShortcuts, reloadShortcuts, defaultShortcuts, SEARCHES} from "./searches.mjs";
 
 const edit = StateEffect.define();
@@ -450,14 +450,6 @@ export function createEditor({go,change,flash}) {
       selectionMenu.hidden=false;
       const oneLine=view.state.doc.lineAt(from).number===view.state.doc.lineAt(Math.max(from,to-1)).number;
       selectionMenu.querySelector('[data-format="link"]').hidden=!oneLine;
-      for(const kind of ["bold","italic"]){
-        const lines=selectionLines();
-        const active=lines.length>0&&lines.every(line=>{
-          const start=line.from+prefixOf(line.text).offset;
-          return emphasisActive(view.state.doc.sliceString(start,line.to),kind==="bold"?2:1,Math.max(0,from-start),Math.min(to,line.to)-start);
-        });
-        selectionMenu.querySelector('[data-format="'+kind+'"]').setAttribute("aria-pressed",String(active));
-      }
       let rect;
       try{
         const a=view.coordsAtPos(from,1),b=view.coordsAtPos(to,-1);
@@ -506,6 +498,15 @@ export function createEditor({go,change,flash}) {
       view.dispatch({changes,userEvent:"input.format"});
       view.focus();
     }
+  }
+  function formatLineEmphasis(kind,line=view.state.doc.lineAt(view.state.selection.main.head)){
+    const start=line.from+prefixOf(line.text).offset;
+    formatSelection(kind,{from:start,to:line.to,empty:start===line.to});
+    return true;
+  }
+  function keyboardEmphasis(kind){
+    if(view.state.selection.main.empty)return formatLineEmphasis(kind);
+    hideSelectionActions();formatSelection(kind);return true;
   }
   function positionLineMenu(){
     if(!lineTarget||lineTarget.doc!==view.state.doc)return hideLineActions();
@@ -557,12 +558,10 @@ export function createEditor({go,change,flash}) {
     const body=line.text.slice(prefixOf(line.text).offset);
     const existing=lineActions.length>0;
     updateCopyLabel(line);
+    const deleteButton=lineMenu.querySelector('[data-line="delete-line"]');
+    const deleteLabel=sectionTag(line.text)?"Delete section":"Delete line";
+    deleteButton.title=deleteLabel+" (Delete)";deleteButton.setAttribute("aria-label",deleteLabel);
     lineMenu.querySelector('[data-line="task"]').setAttribute("aria-pressed",String(!!prefixOf(line.text).task));
-    for(const kind of ["bold","italic"]){
-      const button=lineMenu.querySelector('[data-line="'+kind+'"]');
-      button.disabled=existing||!body.trim();
-      button.setAttribute("aria-pressed",String(!button.disabled&&emphasisActive(body,kind==="bold"?2:1)));
-    }
     for(const kind of ["link","search","page"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
       const match=kind==="page"?!!sectionTag(line.text):lineActions.some(a=>kind==="search"?!!a.search:!a.search);
@@ -598,6 +597,14 @@ export function createEditor({go,change,flash}) {
       action={"@":"search","#":"page","-":"task",c:"copy-line",delete:"delete-line",backspace:"delete-line"}[key];
     }
     if(!action)return;
+    if(action==="bold"||action==="italic"){
+      event.preventDefault();event.stopPropagation();
+      if(!event.repeat){
+        const line=view.state.doc.lineAt(lineTarget.from);
+        hideLineActions();formatLineEmphasis(action,line);
+      }
+      return;
+    }
     // A caret directly beside a checkbox is an ordinary text editing action,
     // even if that same line's hover toolbar is open.
     if(action==="delete-line"&&view.hasFocus&&view.state.doc.lineAt(view.state.selection.main.head).from===lineTarget.from&&deleteTaskMarker(view,key==="backspace")){
@@ -621,8 +628,9 @@ export function createEditor({go,change,flash}) {
       return;
     }
     if(kind==="delete-line"){
-      const removal=removeLineRange(doc,line.from,line.to);
+      const removal=deleteLineRange(doc,line);
       hideLineActions();
+      if(sectionTag(line.text))revealSections();
       view.dispatch({selection:{anchor:line.from+prefixOf(line.text).offset}});
       view.dispatch({changes:removal,selection:{anchor:Math.min(removal.from,doc.length-(removal.to-removal.from))},annotations:isolateHistory.of("full"),userEvent:"delete.line"});
       view.focus();
@@ -642,7 +650,6 @@ export function createEditor({go,change,flash}) {
       return;
     }
     hideLineActions();
-    if(kind==="bold"||kind==="italic"){formatSelection(kind,{from:start,to:line.to,empty:start===line.to});return;}
 
   });
   selectionMenu.addEventListener("click",e=>{
@@ -1036,6 +1043,8 @@ export function createEditor({go,change,flash}) {
       return true;
     }},
     {key:"Mod-Enter",run:()=>{const a=currentAction(); if(!a)return false;activate(a);return true;}},
+    {key:"Mod-b",run:()=>keyboardEmphasis("bold")},
+    {key:"Mod-i",run:()=>keyboardEmphasis("italic")},
     {key:"Mod-k",run:createOrEditLink},
     {key:"Alt-Enter",run:()=>{const a=currentAction();if(!canEditAction(a))return false;showActionEditor(a);return true;}},
   ];
