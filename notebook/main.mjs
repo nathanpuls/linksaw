@@ -143,7 +143,7 @@ function updateMenu() {
       const link=document.createElement("a");
       link.href=type==="anchor"?"#a="+encodeURIComponent(name):"#";
       if(type==="anchor")link.dataset.anchor=name;else link.dataset.top="";
-      link.textContent=type==="top"?"All":"#"+name;
+      link.textContent=type==="top"?"All":name;
       link.draggable=type==="anchor";
       if(type==="anchor"){
         link.addEventListener("dragstart",event=>{

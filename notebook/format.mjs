@@ -179,7 +179,11 @@ export function formatLine(text, from, mark, {skipBody=false,inheritedSearch=nul
   }
   if(skipBody) return;
   const body=text.slice(prefix);
-  if(section)mark("page",from+section.start,from+section.end,"#"+section.name);
+  if(section){
+    mark("page",from+section.start,from+section.end,"#"+section.name);
+    const marker=/^#[ \t]*/.exec(text.slice(section.start))[0];
+    mark("heading-syntax",from+section.start,from+section.start+marker.length);
+  }
   const command=/^(\s*)@([a-z][\w-]*)(?:\s+(.*))?$/i.exec(body);
   const quick=/^(\s*)@(.*)$/.exec(body);
   const inherited=(body.trim() && !/^[@/#]/.test(body.trimStart()) && !webAddress(body.trim())) ? inheritedSearch : null;

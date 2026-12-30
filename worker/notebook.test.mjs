@@ -37,7 +37,7 @@ test("notebook formats Markdown, toggles tasks and preserves the original text o
   const text = "!News\n!!Today\n-**Read** *this* #news\n- [ ] Call\n<img src=x>";
   const {editor,source,click,key} = notebook(t,text);
   for(const [selector,label] of Object.entries({
-    ".heading":"#News",strong:"Read",em:"this",".task":"-",".todo .page":"#news"
+    ".heading":"News",strong:"Read",em:"this",".task":"-",".todo .page":"#news"
   })) assert.equal(editor.querySelector(selector).textContent,label);
   assert.equal(editor.querySelectorAll("img[src]").length,0);
   click(editor.querySelectorAll(".task")[1]);
@@ -127,7 +127,7 @@ test("single dash becomes a task and prefixes compose with links and emphasis", 
   const text="!Google=https://google.com\n!#ideas\n-**Call**\n!-Maps=https://maps.google.com\n";
   const {editor,click,source,key,opened}=notebook(t,text);
   assert.equal(editor.querySelector(".heading .named").textContent,"Google");
-  assert.equal(editor.querySelector(".heading .page").textContent,"#ideas");
+  assert.equal(editor.querySelector(".heading .page").textContent,"ideas");
   assert.equal(editor.querySelector(".todo strong").textContent,"Call");
   assert.equal(editor.querySelector(".heading.todo .named").textContent,"Maps");
   click(editor.querySelector(".todo .task"));
@@ -357,7 +357,7 @@ test("old local notebook migrates its whiteboard and retires old page URLs",asyn
   }});
   t.after(()=>dom.window.close());
   await new Promise(r=>setTimeout(r,50));
-  assert.match(dom.window.document.querySelector(".cm-content").textContent,/#Heading#news/);
+  assert.match(dom.window.document.querySelector(".cm-content").textContent,/Headingnews/);
   assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v1"),null);
   assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:"#Heading\n#news\n@flowers"});
   assert.equal(dom.window.sessionStorage.length,0);
@@ -366,7 +366,7 @@ test("old local notebook migrates its whiteboard and retires old page URLs",asyn
 test("no-space headings and tasks compose with page links; Return writes a newline",t=>{
   const text="!Heading\n#Projects\n!#Ideas\n-Buy milk\n- [x] Done\n@Coffee shops\n@Maps\n  Houston";
   const {editor,click,key,source,opened,window}=notebook(t,text);
-  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas").textContent,"#Ideas");
+  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="Ideas").textContent,"Ideas");
   assert.equal(editor.querySelectorAll(".task").length,2);
   click(editor.querySelector(".task"));
   assert.equal(source(),migrateSections(text).replace("-Buy milk","-[x]Buy milk"));
@@ -374,7 +374,7 @@ test("no-space headings and tasks compose with page links; Return writes a newli
   assert.equal(source(),migrateSections(text));
   click(editor.querySelectorAll(".search")[0]);
   assert.equal(new URL(opened[0][0]).searchParams.get("q"),"Coffee shops");
-  click([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas"));
+  click([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="Ideas"));
   assert.equal(window.location.hash,"");
   click(window.document.querySelector("[data-anchor=Ideas]"));
   assert.equal(window.document.querySelector("[data-anchor=Ideas]").getAttribute("aria-current"),"location");
@@ -384,14 +384,14 @@ test("no-space headings and tasks compose with page links; Return writes a newli
 test("inactive formatting hides syntax without changing source and Alt-click reveals local link syntax",async t=>{
   const text="!Heading\n!#Ideas\n**Bold** *Italic*\n@Coffee shops\n";
   const {editor,window,source,click}=notebook(t,text);
-  assert.equal(editor.querySelector(".heading").textContent,"#Heading");
-  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas").textContent,"#Ideas");
+  assert.equal(editor.querySelector(".heading").textContent,"Heading");
+  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="Ideas").textContent,"Ideas");
   const em=editor.querySelector("em");
   assert.equal(em.closest(".cm-line").textContent,"Bold Italic");
   assert.equal(editor.querySelector(".search").textContent,"Coffee shops");
-  click([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas"),true);
-  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas").textContent,"#Ideas");
-  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="#Ideas").closest(".cm-line").textContent,"#Ideas");
+  click([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="Ideas"),true);
+  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="Ideas").textContent,"Ideas");
+  assert.equal([...editor.querySelectorAll(".heading .page")].find(e=>e.textContent==="Ideas").closest(".cm-line").textContent,"Ideas");
   assert.equal(window.location.hash,"");
   assert.equal(source(),migrateSections(text));
 });
@@ -484,7 +484,7 @@ test("v2 whiteboard migrates once, retaining URLs and search queries",async t=>{
   }});
   t.after(()=>dom.window.close());
   await new Promise(r=>setTimeout(r,50));
-  assert.match(dom.window.document.querySelector(".cm-content").textContent,/#Heading#Small#Ideas#Projects/);
+  assert.match(dom.window.document.querySelector(".cm-content").textContent,/HeadingSmallIdeasProjects/);
   assert.equal(dom.window.localStorage.getItem("linksaw.notebook.v2"),null);
   assert.deepEqual(JSON.parse(dom.window.localStorage.getItem("linksaw.notebook.v3")),{home:migrateSections(converted)});
   assert.equal(dom.window.sessionStorage.length,0);
@@ -553,12 +553,12 @@ test("search pop-up edits a query, preserves inheritance, and lets users overrid
 test("sidebar collects real section anchors, deduplicates and preserves order",t=>{
   const {window,editor,click,source}=notebook(t,"!#Projects\n#Ideas #Projects\n-**#Family**\nhttps://example.com/#fragment\n@coffee #search\nAddress=Use #value\n[example #label](https://example.com)\n#home");
   const doc=window.document,links=()=>[...doc.querySelectorAll("#page-list a")];
-  assert.deepEqual(links().map(a=>a.textContent),["All","#Projects","#Ideas #Projects","#Family","#home"]);
+  assert.deepEqual(links().map(a=>a.textContent),["All","Projects","Ideas #Projects","Family","home"]);
   assert.equal(links()[0].getAttribute("aria-current"),"page");
   click(links()[1]);assert.equal(window.location.hash,"");
   assert.equal(links()[1].getAttribute("aria-current"),"location");
-  assert.ok(editor.textContent.includes("#Projects"));
-  click(links()[0]);assert.ok(editor.textContent.includes("#Projects"));
+  assert.ok(editor.textContent.includes("Projects"));
+  click(links()[0]);assert.ok(editor.textContent.includes("Projects"));
   assert.equal(source().split("\n")[0],"#Projects");
 });
 
@@ -572,7 +572,7 @@ test("sidebar follows edits and hides when no page links remain",t=>{
   editor.dispatchEvent(paste);
   assert.equal(sidebar.hidden,false);
   assert.equal(doc.body.classList.contains("has-section-anchors"),true);
-  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["All","#Recipes","#Work"]);
+  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["All","Recipes","Work"]);
   button.click();assert.equal(button.getAttribute("aria-expanded"),"true");
   button.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
   assert.equal(button.getAttribute("aria-expanded"),"false");
@@ -642,14 +642,14 @@ test("public article title lookup and Amazon URL slug share the paste flow",asyn
   assert.equal(compactLabel("https://www.amazon.com/Compact-Travel-Mug/dp/B0ABCDEF12/ref=sr_1"),"Compact Travel Mug");
 });
 
-test("legacy headings migrate to visible hashtag sections without retaining old backup",t=>{
+test("legacy headings migrate to hidden-syntax sections without retaining old backup",t=>{
   const text="!Heading\n!!Subheading";
   const {editor,key,source,window}=notebook(t,text);
-  assert.equal(editor.querySelectorAll(".heading")[1].textContent,"#Subheading");
+  assert.equal(editor.querySelectorAll(".heading")[1].textContent,"Subheading");
   key("Home");
-  assert.equal(editor.querySelectorAll(".heading")[1].textContent,"#Subheading");
+  assert.equal(editor.querySelectorAll(".heading")[1].textContent,"Subheading");
   key("ArrowUp");
-  assert.equal(editor.querySelector(".heading").textContent,"#Heading");
+  assert.equal(editor.querySelector(".heading").textContent,"Heading");
   assert.equal(source(),"#Heading\n#Subheading");
   assert.equal(window.localStorage.getItem("linksaw.notebook.v3.before-sections"),null);
   assert.equal(window.document.querySelectorAll("#line-actions [data-line]").length,8);
@@ -669,9 +669,9 @@ test("legacy pages are removed from storage and navigation",t=>{
   const doc=window.document;
   click(doc.querySelector("[data-anchor=Projects]"));
   assert.equal(source(),"#Projects\n#New");
-  assert.ok(editor.textContent.includes("#Projects"));
+  assert.ok(editor.textContent.includes("Projects"));
   assert.equal(doc.querySelectorAll("[data-page]").length,0);
-  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["All","#Projects","#New"]);
+  assert.deepEqual([...doc.querySelectorAll("#page-list a")].map(a=>a.textContent),["All","Projects","New"]);
   assert.deepEqual(JSON.parse(window.localStorage.getItem("linksaw.notebook.v3")),{home:"#Projects\n#New"});
 });
 test("legacy page data alone does not show a sidebar",t=>{
@@ -690,7 +690,7 @@ test("new URL snapshots have no home route or legacy pages",async t=>{
 });
 test("ordinary hashtag sections are headings while inline references remain normal text",t=>{
   const {editor,window}=notebook(t,"#Weekend plans\nSee #Weekend later");
-  assert.equal(editor.querySelector(".heading").textContent,"#Weekend plans");
+  assert.equal(editor.querySelector(".heading").textContent,"Weekend plans");
   assert.equal(editor.querySelectorAll(".heading").length,1);
   assert.deepEqual([...window.document.querySelectorAll("[data-anchor]")].map(a=>a.dataset.anchor),["Weekend plans"]);
   assert.equal(migrateSections("!Weekend plans\n!!Notes\n!#Things\n!Google=https://google.com\n!-Call Mom"),"#Weekend plans\n#Notes\n#Things\n!Google=https://google.com\n-#Call Mom");
@@ -714,7 +714,7 @@ test("sidebar focus hides other sections without changing the note, scrolling re
   const text="Before\n#One\nFirst\n#Two\nSecond\n#Three";
   const {window,editor,click,source}=notebook(t,text);
   click(window.document.querySelector("[data-anchor=Two]"));
-  assert.deepEqual([...editor.querySelectorAll(".outside-focus-section")].map(e=>e.textContent),["Before","#One","First","#Three"]);
+  assert.deepEqual([...editor.querySelectorAll(".outside-focus-section")].map(e=>e.textContent),["Before","One","First","Three"]);
   assert.equal(source(),text);
   window.dispatchEvent(new window.WheelEvent("wheel"));
   assert.equal(editor.querySelectorAll(".outside-focus-section").length,0);
@@ -725,7 +725,7 @@ test("multiword hashtags use the entire heading and distinct anchors",async t=>{
   const text="#Weekend plans\nFirst\n#Weekend chores\nSecond\n#A heading with spaces";
   const {window,editor,click,source}=notebook(t,text);
   assert.deepEqual([...window.document.querySelectorAll("[data-anchor]")].map(a=>a.dataset.anchor),["Weekend plans","Weekend chores","A heading with spaces"]);
-  assert.deepEqual([...editor.querySelectorAll(".heading .page")].map(a=>a.textContent),["#Weekend plans","#Weekend chores","#A heading with spaces"]);
+  assert.deepEqual([...editor.querySelectorAll(".heading .page")].map(a=>a.textContent),["Weekend plans","Weekend chores","A heading with spaces"]);
   window.TextEncoder=TextEncoder;window.TextDecoder=TextDecoder;
   click(window.document.querySelector('[data-anchor="Weekend chores"]'));
   await new Promise(r=>setTimeout(r,140));
