@@ -70,7 +70,7 @@ test("bold and italic compose and toggle independently",async()=>{
 test("sidebar reorder moves full sections, preserving preamble, text, and final newline",async()=>{
   const {reorderSection}=await import("../notebook/line-actions.mjs");
   const text="Preamble\n#One\nA\n\n#Two\nB\n#Three\nC\n";
-  assert.deepEqual(reorderSection(text,"Three","One"),{text:"Preamble\n#Three\nC\n#One\nA\n\n#Two\nB\n",anchor:9});
+  assert.deepEqual(reorderSection(text,"Three","One"),{text:"Preamble\n#Three\nC\n\n#One\nA\n\n#Two\nB\n",anchor:9});
   assert.equal(reorderSection(text,"One","Three",true).text,"Preamble\n#Two\nB\n#Three\nC\n#One\nA\n\n");
   assert.equal(reorderSection(text,"One","Two"),null);
 });

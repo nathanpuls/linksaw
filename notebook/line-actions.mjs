@@ -67,7 +67,11 @@ export function reorderSection(text,name,target,after=false){
   const blocks=offsets.map((from,i)=>({from,text:text.slice(from,i+1<offsets.length?offsets[i+1]-1:end)}));
   const [moved]=blocks.splice(a,1);
   const index=blocks.findIndex(x=>x.from===destination.from)+(after?1:0);
+  if(index===a)return null;
   blocks.splice(index,0,moved);
+  // The last section often has no trailing blank line. When moving it above
+  // another heading, preserve a visual gap without multiplying existing gaps.
+  if(index<blocks.length-1&&!moved.text.endsWith("\n"))moved.text+="\n";
   const prefix=text.slice(0,offsets[0]);
   const result=prefix+blocks.map(x=>x.text).join("\n")+finalNewline;
   if(result===text)return null;
