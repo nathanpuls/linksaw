@@ -66,3 +66,11 @@ test("bold and italic compose and toggle independently",async()=>{
   assert.deepEqual(r(t("**Hello world**",1,8,13)).filter(x=>x.mask).map(x=>[x.text,x.mask]),[["Hello",2],["world",3]]);
   assert.deepEqual(r(t("**Hello world**",1,4,7)).map(x=>x.text).join(""),"Hello world");
 });
+
+test("sidebar reorder moves full sections, preserving preamble, text, and final newline",async()=>{
+  const {reorderSection}=await import("../notebook/line-actions.mjs");
+  const text="Preamble\n#One\nA\n\n#Two\nB\n#Three\nC\n";
+  assert.deepEqual(reorderSection(text,"Three","One"),{text:"Preamble\n#Three\nC\n#One\nA\n\n#Two\nB\n",anchor:9});
+  assert.equal(reorderSection(text,"One","Three",true).text,"Preamble\n#Two\nB\n#Three\nC\n#One\nA\n\n");
+  assert.equal(reorderSection(text,"One","Two"),null);
+});

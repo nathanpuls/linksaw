@@ -1,4 +1,5 @@
 import {pageAnchors} from "./format.mjs";
+import {reorderSection} from "./line-actions.mjs";
 import {createEditor} from "./editor.mjs";
 import {migrateNote, migrateV2Note, migrateSections} from "./migrate.mjs";
 
@@ -119,7 +120,8 @@ function load() {
 const sidebar=document.getElementById("page-sidebar");
 const menuButton=document.getElementById("page-menu-toggle");
 const pageList=document.getElementById("page-list");
-let displayedPages=[], activeAnchor=null;
+let displayedPages=[], activeAnchor=null,draggedAnchor=null;
+function clearDrag(){draggedAnchor=null;for(const item of pageList.querySelectorAll(".drop-before,.drop-after,.dragging"))item.classList.remove("drop-before","drop-after","dragging");}
 
 function closeMenu(restoreFocus=false) {
   sidebar.classList.remove("menu-open");
@@ -142,6 +144,34 @@ function updateMenu() {
       link.href=type==="anchor"?"#a="+encodeURIComponent(name):"#";
       if(type==="anchor")link.dataset.anchor=name;else link.dataset.top="";
       link.textContent=type==="top"?"All":"#"+name;
+      link.draggable=type==="anchor";
+      if(type==="anchor"){
+        link.addEventListener("dragstart",event=>{
+          draggedAnchor={name,doc:notebook.home};
+          event.dataTransfer.effectAllowed="move";
+          event.dataTransfer.clearData();
+          event.dataTransfer.setData("text/plain",name);
+          link.classList.add("dragging");
+        });
+        link.addEventListener("dragover",event=>{
+          if(!draggedAnchor||draggedAnchor.name===name||draggedAnchor.doc!==notebook.home)return;
+          event.preventDefault();event.dataTransfer.dropEffect="move";
+          for(const item of pageList.querySelectorAll(".drop-before,.drop-after"))item.classList.remove("drop-before","drop-after");
+          const rect=link.getBoundingClientRect();
+          link.classList.add(event.clientY>=rect.top+rect.height/2?"drop-after":"drop-before");
+        });
+        link.addEventListener("dragleave",()=>link.classList.remove("drop-before","drop-after"));
+        link.addEventListener("drop",event=>{
+          if(!draggedAnchor)return;
+          event.preventDefault();
+          const source=draggedAnchor,rect=link.getBoundingClientRect(),after=event.clientY>=rect.top+rect.height/2;
+          clearDrag();
+          if(source.doc!==notebook.home)return;
+          const moved=reorderSection(notebook.home,source.name,name,after);
+          if(moved)editor.reorder(moved.text,moved.anchor);
+        });
+        link.addEventListener("dragend",clearDrag);
+      }
       link.addEventListener("click",event=>{
         event.preventDefault();closeMenu();
         if(type==="anchor")jump(name,true);

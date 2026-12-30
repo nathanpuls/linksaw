@@ -1,4 +1,4 @@
-import {prefixOf, sectionTag, linePair, webAddress} from "./format.mjs";
+import {prefixOf, sectionTag, linePair, webAddress, pageAnchors} from "./format.mjs";
 
 // A logical line ends at a newline, regardless of visual wrapping.
 // A paragraph is a contiguous block of nonblank logical lines.
@@ -52,4 +52,25 @@ export function taskChange(line){
   }
   const start=line.from+/^[ \t]*/.exec(line.text)[0].length;
   return {from:start,to:start,insert:"-"};
+}
+
+// Reorder a complete section as it appears in the sidebar. Preserve the
+// preamble, each section's exact text, and the document's final newline.
+export function reorderSection(text,name,target,after=false){
+  const anchors=pageAnchors(text);
+  const source=anchors.find(a=>a.name===name),destination=anchors.find(a=>a.name===target);
+  if(!source||!destination||source.from===destination.from)return null;
+  const offsets=[...new Set(anchors.map(a=>a.from))];
+  const a=offsets.indexOf(source.from);
+  const finalNewline=text.endsWith("\n")?"\n":"";
+  const end=text.length-finalNewline.length;
+  const blocks=offsets.map((from,i)=>({from,text:text.slice(from,i+1<offsets.length?offsets[i+1]-1:end)}));
+  const [moved]=blocks.splice(a,1);
+  const index=blocks.findIndex(x=>x.from===destination.from)+(after?1:0);
+  blocks.splice(index,0,moved);
+  const prefix=text.slice(0,offsets[0]);
+  const result=prefix+blocks.map(x=>x.text).join("\n")+finalNewline;
+  if(result===text)return null;
+  const anchor=prefix.length+blocks.slice(0,index).reduce((n,x)=>n+x.text.length+1,0);
+  return {text:result,anchor};
 }

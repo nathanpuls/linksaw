@@ -1178,6 +1178,12 @@ export function createEditor({go,change,flash}) {
         view.setState(stateFor(name,text,Math.min(view.state.selection.main.head,text.length)));
       }
     },
+    reorder(text,anchor) {
+      if(text===view.state.doc.toString())return;
+      revealSections();hideLineActions();hideSelectionActions();
+      view.dispatch({changes:{from:0,to:view.state.doc.length,insert:text},selection:{anchor},annotations:isolateHistory.of("full"),userEvent:"move.section"});
+      view.focus();
+    },
     jumpTo(from,end=null) {
       hide();hideSuggestions();hideLineActions();hideSelectionActions();
       view.contentDOM.blur();

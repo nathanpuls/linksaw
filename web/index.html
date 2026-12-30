@@ -23,6 +23,9 @@
   #page-list { display:grid; gap:3px; }
   #page-list a { position:relative; display:block; padding:7px 10px; border-radius:3px; text-decoration:none; color:var(--ink); overflow-wrap:anywhere; }
   #page-list a:not([aria-current]):hover { opacity:.68; }
+  #page-list a.dragging { opacity:.45; }
+  #page-list a.drop-before { box-shadow:0 -2px 0 var(--ink); }
+  #page-list a.drop-after { box-shadow:0 2px 0 var(--ink); }
   #page-list a[aria-current]::before { content:""; position:absolute; left:0; top:7px; bottom:7px; width:2px; border-radius:2px; background:var(--ink); }
   #page-list a:focus-visible,#page-menu-toggle:focus-visible { outline:1px solid var(--ink); outline-offset:2px; }
   @media(min-width:801px) {
