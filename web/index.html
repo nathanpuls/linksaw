@@ -22,6 +22,7 @@
   #page-menu-toggle { display:none; border:0; background:transparent; color:var(--ink); padding:0; cursor:pointer; width:44px; height:44px; border-radius:8px; align-items:center; justify-content:center; }
   #page-list { display:grid; gap:3px; }
   #page-list a { position:relative; display:block; padding:7px 10px; border-radius:3px; text-decoration:none; color:var(--ink); overflow-wrap:anywhere; }
+  #page-list a[data-anchor] { text-transform:capitalize; }
   #page-list a:not([aria-current]):hover { opacity:.68; }
   #page-list a.dragging { opacity:.45; }
   #page-list a.drop-before { box-shadow:0 -2px 0 var(--ink); }
@@ -46,8 +47,8 @@
   body.has-section-anchors #editor .cm-content { padding-bottom:max(0px,calc(100vh - 104px)); padding-bottom:max(0px,calc(100dvh - 104px)); }
   #editor .cm-line { padding:0; }
   #editor .outside-focus-section { visibility:hidden; pointer-events:none; }
-  #editor .heading { font-size:28px; font-weight:700; line-height:1.45; letter-spacing:-.025em; }
-  #editor .subheading { font-size:22px; font-weight:650; line-height:1.55; letter-spacing:-.015em; }
+  #editor .heading { text-transform:capitalize; font-size:28px; font-weight:700; line-height:1.45; letter-spacing:-.025em; }
+  #editor .subheading { text-transform:capitalize; font-size:22px; font-weight:650; line-height:1.55; letter-spacing:-.015em; }
   #editor .link { color:var(--link); text-decoration:underline 1px; text-underline-offset:3px; cursor:pointer; }
   #editor .link-favicon { display:inline-flex; align-items:center; justify-content:center; width:14px; height:14px; margin-right:5px; vertical-align:-2px; cursor:pointer; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888888' stroke-width='1.7'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='10'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E") center/contain no-repeat; }
   #editor .link-favicon.search-home { margin-right:0; }
