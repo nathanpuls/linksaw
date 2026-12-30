@@ -396,7 +396,7 @@ test("inactive formatting hides syntax without changing source and Alt-click rev
   assert.equal(source(),migrateSections(text));
 });
 
-test("active named links, tasks and compact URL source reveal without changing data",t=>{
+test("active links reveal source, tasks keep their checkbox without changing data",t=>{
   const link=notebook(t,"Google=https://google.com");
   assert.equal(link.editor.textContent,"Google");
   link.key("ArrowLeft");
@@ -411,7 +411,7 @@ test("active named links, tasks and compact URL source reveal without changing d
   assert.equal(link.opened[0][0],"https://google.com/");
   const task=notebook(t,"-Call Mom");
   assert.equal(task.editor.textContent,"-Call Mom");
-  assert.equal(task.editor.querySelector(".task"),null);
+  assert.equal(task.editor.querySelector(".task").getAttribute("aria-checked"),"false");
   task.key("Enter");
   assert.equal(task.source(),"-Call Mom\n");
   task.click(task.editor.querySelector(".task"));
@@ -439,13 +439,13 @@ test("Escape first dismisses autocomplete, then blurs and renders clean source",
   assert.equal(link.source(),"Google=https://google.com");
 });
 
-test("search marker hides on inactive line and reappears on the active line",t=>{
+test("search marker remains hidden on the active line",t=>{
   const {editor,source,window,key,click,opened}=notebook(t,"@Amazon wallet\n@Maps\n  Houston\n@coffee shops");
   assert.equal(editor.querySelector(".search").textContent,"wallet");
   assert.equal(editor.querySelectorAll(".search")[1].textContent,"");
   assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");
   key("ArrowLeft");
-  assert.equal(editor.querySelectorAll(".search")[3].textContent,"@coffee shops");
+  assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");
   key("Escape");
   assert.equal(editor.querySelectorAll(".search")[3].textContent,"coffee shops");
   click(editor.querySelector(".search"),true);

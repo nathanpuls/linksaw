@@ -92,7 +92,7 @@ class Task extends WidgetType {
 }
 
 // Text, clipboard selections, undo and shared snapshots always use the source.
-// Replacement widgets affect the display only; source is shown for editable links and tasks.
+// Replacement widgets affect the display only; editable links can expose their source.
 function format(doc, editing = -1, revising = false, activeLine = -1, focused = false, caret = -1) {
   const marks = [], replacements = [], actions = new Map(), emphasisMarkers=[];
   // A caret to the right is not an edit of the link. A caret before or
@@ -114,13 +114,25 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
       marks.push(range);replacements.push(range);
       return;
     }
-    if((style==="syntax" && doc.lineAt(start).from!==activeLine) || (style==="link-syntax" && !expanded(start,actions.get(start)?.end??end,true))) {
+    if(style==="link-syntax"){
+      const action=actions.get(start),line=doc.lineAt(start);
+      // Keep the typed prefix visible only while completing an unfinished
+      // shortcut name. Clicking, selecting, or editing a search query must
+      // never expose its command punctuation or service name.
+      const query=action?.search?.query??"";
+      const typingPrefix=editing===line.from&&caret===line.to&&action?.search?.mode==="default"&&/^[a-z0-9_-]+$/i.test(query)&&getShortcuts().some(r=>r.name.toLowerCase().startsWith(query.toLowerCase()));
+      if(!typingPrefix){
+        const range=Decoration.replace({}).range(start,end);
+        marks.push(range);replacements.push(range);return;
+      }
+    }
+    if(style==="syntax" && doc.lineAt(start).from!==activeLine) {
       marks.push(Decoration.replace({}).range(start,end));
       return;
     }
     if(style==="task" || style==="compact") {
       actions.set(start,{start,end,dest,style,pair,inline:style==="compact"});
-      if(style==="task"?doc.lineAt(start).from===activeLine:expanded(start,end))return;
+      if(style==="compact"&&expanded(start,end))return;
       const widget=style==="task"?new Task(doc.sliceString(start,end),start):new Label(pair,start);
       const range=Decoration.replace({widget}).range(start,end);
       marks.push(range); replacements.push(range);
@@ -131,7 +143,7 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
       actions.set(start, {start,end,dest,style,tooltip,search});
       attributes["data-start"] = String(start);
       if(search)attributes["aria-label"]=search.query?search.name+" search: "+search.query:search.name;
-      if(search?.mode==="explicit"&&!search.query&&!expanded(start,end,true)){
+      if(search?.mode==="explicit"&&!search.query){
         const range=Decoration.replace({widget:new SearchHome(dest,start,search.name)}).range(start,end);
         marks.push(range);replacements.push(range);
         return;
