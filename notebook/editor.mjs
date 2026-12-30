@@ -365,7 +365,7 @@ export function createEditor({go,change,flash}) {
     if(copied){copyButton.title="Copied";copyButton.setAttribute("aria-label","Copied");}
   }
   const selectionMenu=document.getElementById("selection-actions");
-  let lineTarget=null, hoverTimer=null, hoverFrom=null, mobileToolbar=false,hoverAnchor=null,pendingHoverX=null;
+  let lineTarget=null, hoverTimer=null, hoverFrom=null, mobileToolbar=false,hoverAnchor=null,pendingHoverX=null,hoverGrace=false;
   const searchPopup=document.querySelector("#search-editor");
   const destinationInput=searchPopup.querySelector("[name=destination]");
   const queryInput=searchPopup.querySelector("[name=query]");
@@ -464,7 +464,7 @@ export function createEditor({go,change,flash}) {
     if(lineFields.contains(popup))closeLinkEditor();
     if(lineFields.contains(searchPopup))closeSearchEditor();
     lineFields.hidden=true;lineEditSelect.hidden=true;lineEditable=[];closeSectionTrashMenu();
-    clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;
+    clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;hoverGrace=false;
     clearTimeout(copyFeedbackTimer);copyFeedbackTimer=null;markCopied(false);
     lineMenu.hidden=true;lineTarget=null;mobileToolbar=false;hoverAnchor=null;pendingHoverX=null;hide();
     lineMenu.classList.remove("has-editor");
@@ -687,7 +687,7 @@ export function createEditor({go,change,flash}) {
       if(!navigator.clipboard)return failed();
       navigator.clipboard.writeText(text).then(()=>{
         if(lineTarget!==target||lineMenu.hidden)return;
-        clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;
+        clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;hoverGrace=false;
         markCopied(true);
         clearTimeout(copyFeedbackTimer);
         copyFeedbackTimer=setTimeout(()=>{if(lineTarget===target)hideLineActions();},550);
@@ -1298,28 +1298,38 @@ export function createEditor({go,change,flash}) {
     }
     return null;
   }
-  function scheduleHover(row,x=null){
-    const from=row?.start??null;
+  function approachingToolbar(event){
+    if(!lineTarget||lineMenu.hidden||lineTarget.doc!==view.state.doc)return false;
+    const menu=lineMenu.getBoundingClientRect(),block=view.lineBlockAt(lineTarget.from);
+    const top=view.documentTop+block.top,bottom=view.documentTop+block.bottom;
+    const anchor=hoverAnchor?.x??menu.left;
+    // Allow moving sideways across the source row or diagonally through the
+    // gap to any toolbar button. Only an already-open toolbar gets this grace.
+    return event.clientX>=Math.min(anchor,menu.left)-12&&event.clientX<=Math.max(anchor,menu.right)+12&&
+      event.clientY>=Math.min(top,menu.top)-8&&event.clientY<=Math.max(bottom,menu.bottom)+8;
+  }
+  function scheduleHover(row,x=null,approach=false){
+    const from=row?.start??null,grace=from===null&&approach;
     pendingHoverX=x;
     if(from===null&&copyFeedbackTimer!==null)return;
-    if(from===hoverFrom && hoverTimer!==null)return;
-    clearTimeout(hoverTimer);hoverFrom=from;
+    if(from===hoverFrom&&hoverTimer!==null&&!grace&&!hoverGrace)return;
+    clearTimeout(hoverTimer);hoverFrom=from;hoverGrace=grace;
     if(from!==null && lineTarget?.from===from&&!lineMenu.hidden){hoverTimer=null;return;}
     hoverTimer=setTimeout(()=>{
-      hoverTimer=null;
+      hoverTimer=null;hoverGrace=false;
       if(lineMenu.classList.contains("has-editor"))return;
       if(from===null){hideLineActions();return;}
       const line=view.state.doc.lineAt(Math.min(from,view.state.doc.length));
       // Capture the current pointer when opening, not on every movement afterward.
       showLineAction(line,pendingHoverX);
-    },from===null?120:350);
+    },from===null?(grace?450:120):350);
   }
   main.addEventListener("pointermove",event=>{
     if(isMobile()||lineMenu.classList.contains("has-editor"))return;
-    if(lineMenu.contains(event.target)){clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;return;}
+    if(lineMenu.contains(event.target)){clearTimeout(hoverTimer);hoverTimer=null;hoverFrom=null;hoverGrace=false;return;}
     if(event.buttons||!selectionMenu.hidden){hideLineActions();return;}
     const row=textRow(event);
-    scheduleHover(row,event.clientX);
+    scheduleHover(row,event.clientX,approachingToolbar(event));
   });
   main.addEventListener("pointerleave",()=>{if(!isMobile()&&!lineMenu.classList.contains("has-editor"))scheduleHover(null);});
   window.addEventListener("scroll",event=>{if(lineMenu.classList.contains("has-editor")){if(!lineMenu.contains(event.target))positionLineMenu();return;}hideLineActions();hideSelectionActions();if(isMobile())queueMicrotask(refreshActionUI);},true);
