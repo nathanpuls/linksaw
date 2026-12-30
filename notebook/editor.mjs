@@ -12,7 +12,7 @@ const syntaxFocus=StateEffect.define();
 
 // Only the public hostname goes to the favicon service, never a URL path,
 // search phrase, query string, credentials, or notebook contents.
-function linkIcon(href,from){
+function faviconHost(href){
   let host="";
   try{
     const u=new URL(href);
@@ -22,6 +22,11 @@ function linkIcon(href,from){
       host=h==="www.google.com"&&u.pathname.startsWith("/maps")?"maps.google.com":h;
     }
   }catch{return null;}
+  return host;
+}
+function linkIcon(href,from){
+  const host=faviconHost(href);
+  if(host===null)return null;
   const icon=document.createElement("span");
   icon.className="link-favicon";
   icon.setAttribute("aria-hidden","true");
@@ -40,6 +45,11 @@ class Favicon extends WidgetType{
   constructor(href,from){super();this.href=href;this.from=from;}
   eq(other){return this.href===other.href&&this.from===other.from;}
   toDOM(){return linkIcon(this.href,this.from);}
+  updateDOM(dom,view,previous){
+    if(faviconHost(this.href)!==faviconHost(previous.href))return false;
+    dom.dataset.start=String(this.from);
+    return true;
+  }
   ignoreEvent(){return false;}
 }
 
@@ -52,6 +62,12 @@ class SearchHome extends WidgetType{
     icon.removeAttribute("aria-hidden");
     icon.setAttribute("role","link");icon.setAttribute("aria-label",this.name);
     return icon;
+  }
+  updateDOM(dom,view,previous){
+    if(faviconHost(this.href)!==faviconHost(previous.href))return false;
+    dom.dataset.start=String(this.from);
+    dom.setAttribute("aria-label",this.name);
+    return true;
   }
   ignoreEvent(){return false;}
 }
@@ -72,6 +88,16 @@ class Label extends WidgetType {
     node.setAttribute("aria-label",action + ": " + this.pair.label);
     return node;
   }
+  updateDOM(dom,view,previous){
+    if(!!this.pair.href!==!!previous.pair.href||faviconHost(this.pair.href)!==faviconHost(previous.pair.href))return false;
+    dom.dataset.start=String(this.from);
+    const icon=dom.querySelector(".link-favicon");
+    if(icon)icon.dataset.start=String(this.from);
+    if(dom.lastChild?.nodeType===Node.TEXT_NODE)dom.lastChild.nodeValue=this.pair.label;
+    else return false;
+    dom.setAttribute("aria-label",(this.pair.href?"Open link":"Copy text")+": "+this.pair.label);
+    return true;
+  }
 }
 
 class Task extends WidgetType {
@@ -88,6 +114,12 @@ class Task extends WidgetType {
     box.setAttribute("aria-checked",String(/\[x\]/i.test(this.source)));
     box.setAttribute("aria-label","Complete task");
     return box;
+  }
+  updateDOM(dom){
+    dom.dataset.start=String(this.from);
+    dom.querySelector(".task-source").textContent=this.source;
+    dom.setAttribute("aria-checked",String(/\[x\]/i.test(this.source)));
+    return true;
   }
 }
 
