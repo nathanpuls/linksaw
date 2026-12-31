@@ -164,7 +164,8 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
     }
     if(style==="task" || style==="compact") {
       actions.set(start,{start,end,dest,style,pair,inline:style==="compact"});
-      if(style==="compact"&&expanded(start,end))return;
+      // Named links stay rendered while focused. Edit them with the link button.
+      if(style==="compact"&&!dest&&expanded(start,end))return;
       const widget=style==="task"?new Task(doc.sliceString(start,end),start):new Label(pair,start);
       const range=Decoration.replace({widget}).range(start,end);
       marks.push(range); replacements.push(range);
@@ -197,7 +198,8 @@ function format(doc, editing = -1, revising = false, activeLine = -1, focused = 
       formatLine(text,from,mark,{skipBody:true});
       const start=from+pair.offset;
       actions.set(start,{start,end:to,pair,lineStart:from});
-      if(!expanded(start,to,true)) {
+      // Legacy label=URL links remain compact even on the active line.
+      if(pair.href || !expanded(start,to,true)) {
         const range=Decoration.replace({widget:new Label(pair,start)}).range(start,to);
         replacements.push(range); marks.push(range);
       }
@@ -235,9 +237,32 @@ const layout = StateField.define({
   ],
 });
 
-// Hidden emphasis punctuation is not editable text. At either boundary,
-// Backspace/Delete skips over the invisible marker to the visible character
-// (or newline) instead of leaving the other half of the syntax exposed.
+// Hidden heading markers are formatting, not a character to backspace.
+// Move the heading up one line without losing the previous line or its
+// formatting. A blank line is simply removed; a nonblank line swaps places.
+function deleteHeadingBoundary(view,backward){
+  const {head,empty}=view.state.selection.main;
+  if(!empty)return false;
+  const doc=view.state.doc,line=doc.lineAt(head),tag=sectionTag(line.text);
+  if(!tag)return false;
+  const markerStart=line.from+tag.start;
+  const markerEnd=markerStart+/^#[ \t]*/.exec(line.text.slice(tag.start))[0].length;
+  if(head<markerStart||head>markerEnd)return false;
+  if(backward){
+    if(line.number===1)return true;
+    const previous=doc.line(line.number-1);
+    const changes=previous.text.trim()
+      ? {from:previous.from,to:line.to,insert:line.text+"\n"+previous.text}
+      : {from:previous.from,to:line.from};
+    view.dispatch({changes,selection:{anchor:previous.from+markerEnd-line.from},
+      annotations:isolateHistory.of("full"),userEvent:"delete.heading"});
+    return true;
+  }
+  // Forward Delete removes the first visible character, not the marker.
+  view.dispatch({selection:{anchor:markerEnd},userEvent:"select.keyboard"});
+  deleteCharForward(view);
+  return true;
+}
 function deleteTaskMarker(view,backward){
   const {head,empty}=view.state.selection.main;
   if(!empty)return false;
@@ -250,6 +275,7 @@ function deleteTaskMarker(view,backward){
   view.dispatch({changes:change,selection:{anchor:change.from},annotations:isolateHistory.of("full"),userEvent:"delete.task"});
   return true;
 }
+// Skip hidden emphasis markers when deleting visible text.
 function deleteVisible(view,backward){
   const selection=view.state.selection.main;
   if(!selection.empty)return false;
@@ -507,7 +533,12 @@ export function createEditor({go,change,flash}) {
     }else{
       hideSelectionActions();
       const line=view.state.doc.lineAt(head);
-      if(!line.text.trim()){showLineAction(line);return;}
+      if(!line.text.trim()){
+        // A deletion can leave the caret on a blank line. Do not treat that
+        // as a request to open the toolbar. Mobile taps opt in separately.
+        if(isMobile()&&mobileToolbar)showLineAction(line);
+        return;
+      }
       if(!lineMenu.hidden&&lineMenu.classList.contains("empty-line"))hideLineActions();
       if(isMobile()&&mobileToolbar){
         let rect;try{rect=view.coordsAtPos(head);}catch{}
@@ -626,7 +657,7 @@ export function createEditor({go,change,flash}) {
     sectionTrashToggle.hidden=!section;closeSectionTrashMenu();
     clearSectionButton.disabled=!clearSectionRange(view.state.doc,line);
     const deleteLabel=section?"Delete section":"Delete line";
-    deleteButton.title=deleteLabel+" (Delete)";deleteButton.setAttribute("aria-label",deleteLabel);
+    deleteButton.title=deleteLabel+" (D)";deleteButton.setAttribute("aria-label",deleteLabel);
     lineMenu.querySelector('[data-line="task"]').setAttribute("aria-pressed",String(!!prefixOf(line.text).task));
     for(const kind of ["link","search","page"]){
       const button=lineMenu.querySelector('[data-line="'+kind+'"]');
@@ -660,7 +691,7 @@ export function createEditor({go,change,flash}) {
     if((event.metaKey||event.ctrlKey)&&!event.altKey&&!event.shiftKey){
       action={b:"bold",i:"italic",k:"link"}[key];
     }else if(!event.metaKey&&!event.ctrlKey&&!event.altKey){
-      action={"@":"search","#":"page","-":"task",c:"copy-line",delete:"delete-line",backspace:"delete-line"}[key];
+      action={"@":"search","#":"page","-":"task",c:"copy-line",d:"delete-line",delete:"delete-line",backspace:"delete-line"}[key];
     }
     if(!action)return;
     // Empty-line creation controls should not consume normal typing,
@@ -674,11 +705,9 @@ export function createEditor({go,change,flash}) {
       }
       return;
     }
-    // A caret directly beside a checkbox is an ordinary text editing action,
-    // even if that same line's hover toolbar is open.
-    if(action==="delete-line"&&view.hasFocus&&view.state.doc.lineAt(view.state.selection.main.head).from===lineTarget.from&&deleteTaskMarker(view,key==="backspace")){
-      event.preventDefault();event.stopPropagation();return;
-    }
+    // Delete/Backspace remain normal editor keys while a caret is present.
+    // D explicitly invokes the toolbar's delete action.
+    if((key==="delete"||key==="backspace")&&view.hasFocus&&view.contentDOM.contains(event.target))return;
     const button=lineMenu.querySelector('[data-line="'+action+'"]');
     if(!button||button.disabled)return;
     event.preventDefault();event.stopPropagation();
@@ -1032,11 +1061,7 @@ export function createEditor({go,change,flash}) {
     const label=labelInput.value.trim().replace(/[\r\n]+/g," ")||(creating&&href?compactLabel(href):"");
     if(!label || !value || ((creating||pair.href)&&!href)) {urlInput.setCustomValidity("Enter a valid web address.");urlInput.reportValidity();return;}
     urlInput.setCustomValidity("");
-    const line=view.state.doc.lineAt(start);
-    const prefix=prefixOf(line.text);
-    const wholeLine=start===line.from+prefix.offset && end===line.to;
-    const asNamed=label+"="+value;
-    const insert=wholeLine&&linePair(asNamed)?.value===value?asNamed:href?"["+label.replace(/[\\\]]/g,"\\$&")+"]("+value+")":asNamed;
+    const insert=href?titledLink(label,value):label+"="+value;
     closeEditingForm(popup);
     view.dispatch({changes:{from:start,to:end,insert},selection:{anchor:start+insert.length},effects:edit.of(-1),userEvent:"input.complete"});
     view.focus();
@@ -1103,8 +1128,8 @@ export function createEditor({go,change,flash}) {
     const explicitLabel=selected&&!webAddress(selected)?selected:hint;
     const videoId=!explicitLabel?youtubeVideoId(webAddress(value)):null;
     const label=explicitLabel || (videoId?"YouTube":compactLabel(webAddress(value)));
-    const insert=label+"="+value;
-    if(linePair(insert)?.value!==value) return false;
+    const insert=titledLink(label,value);
+    if(!insert)return false;
     event.preventDefault();
     v.dispatch({changes:{from,to,insert},selection:{anchor:from+insert.length},effects:edit.of(-1),userEvent:"input.paste"});
     if(!explicitLabel)void enrichTitle(v,from,insert,value);
@@ -1122,8 +1147,8 @@ export function createEditor({go,change,flash}) {
     event.clipboardData.setData("text/plain",text);event.preventDefault();return true;
   }
   const keys = [
-    {key:"Backspace",run:v=>deleteTaskMarker(v,true)||deleteVisible(v,true)},
-    {key:"Delete",run:v=>deleteTaskMarker(v,false)||deleteVisible(v,false)},
+    {key:"Backspace",run:v=>deleteHeadingBoundary(v,true)||deleteTaskMarker(v,true)||deleteVisible(v,true)},
+    {key:"Delete",run:v=>deleteHeadingBoundary(v,false)||deleteTaskMarker(v,false)||deleteVisible(v,false)},
     {key:"ArrowDown",run:()=>stepSuggestion(1)},
     {key:"ArrowUp",run:()=>stepSuggestion(-1)},
     {key:"Tab",run:v=>suggestion?chooseSuggestion():indentMore(v)},
@@ -1158,7 +1183,10 @@ export function createEditor({go,change,flash}) {
           if(view===update.view && view.state.field(layout).focused!==view.hasFocus) view.dispatch({effects:syntaxFocus.of(view.hasFocus)});
         });
         if (update.docChanged || update.selectionSet) {hide();renderSuggestions(update.view);}
-        if(update.docChanged && !lineMenu.hidden)hideLineActions();
+        if(update.docChanged){
+          mobileToolbar=false;
+          if(!lineMenu.hidden)hideLineActions();
+        }
         if(update.docChanged || update.selectionSet || update.focusChanged)queueMicrotask(refreshActionUI);
         pages.set(name,update.state);
         if (update.docChanged) {mapPendingTitles(update);change(update.state.doc.toString());}
@@ -1179,7 +1207,9 @@ export function createEditor({go,change,flash}) {
     }else if(!lineMenu.hidden&&lineTarget){
       const row=event.target.closest?.(".cm-line");
       const at=rowAt(event);
-      if(row&&at?.start===lineTarget.from){showDestination(null);updateCopyLabel(view.state.doc.lineAt(lineTarget.from));positionLineMenu();}
+      // Keep the last link's destination visible while moving from its
+      // text through the row/gap into the toolbar.
+      if(row&&at?.start===lineTarget.from){updateCopyLabel(view.state.doc.lineAt(lineTarget.from));positionLineMenu();}
     }
   });
   parent.addEventListener("pointerleave",event=>{

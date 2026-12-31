@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import { EditorView } from "@codemirror/view";
 import { homepage } from "../scripts/build-home.mjs";
 import { migrateNote, migrateV2Note, migrateSections } from "../notebook/migrate.mjs";
 import { namedValue, youtubeVideoId, compactLabel, pageAnchors } from "../notebook/format.mjs";
@@ -98,7 +99,7 @@ test("named values preview, activate and reveal without losing source", t=>{
   popup.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
   key("Enter");
   assert.equal(editor.querySelectorAll(".named").length,2);
-  assert.equal(source(),text.replace("\n","\n\n"));
+  assert.equal(source(),"[AI news]("+url+")\n\nAddress=123 Main Street\n");
 });
 
 test("mobile Return writes a newline instead of activating a search or page", t=>{
@@ -119,7 +120,7 @@ test("mobile tap still opens a link and Return after revealing its value keeps t
   click(editor.querySelector(".named"),true);
   window.document.querySelector("#link-editor").dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
   key("Enter");
-  assert.equal(source(),text+"\n");
+  assert.equal(source(),"[Map](https://example.com/)\n");
   assert.equal(opened.length,1);
 });
 
@@ -154,10 +155,10 @@ test("pasting a single URL gives it a compact label and preserves its source", t
   const event=new window.Event("paste",{bubbles:true,cancelable:true});
   Object.defineProperty(event,"clipboardData",{value:{getData:()=>url}});
   editor.dispatchEvent(event);
-  assert.equal(source(),"example.com="+url);
+  assert.equal(source(),"[example.com]("+url+")");
   assert.equal(editor.querySelector(".named").textContent,"example.com");
   key("Enter");
-  assert.equal(source(),"example.com="+url+"\n");
+  assert.equal(source(),"[example.com]("+url+")\n");
   assert.equal(editor.querySelector(".named").textContent,"example.com");
   click(editor.querySelector(".named"));
   assert.equal(opened[0][0],url);
@@ -171,7 +172,7 @@ test("mobile link editing changes the label and URL without opening the link",t=
   form.querySelector("[name=label]").value="My map";
   form.querySelector("[name=url]").value="https://example.org/path";
   form.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
-  assert.equal(source(),"My map=https://example.org/path");
+  assert.equal(source(),"[My map](https://example.org/path)");
   assert.equal(editor.querySelector(".named").textContent,"My map");
   assert.equal(opened.length,0);
 });
@@ -396,12 +397,12 @@ test("inactive formatting hides syntax without changing source and Alt-click rev
   assert.equal(source(),migrateSections(text));
 });
 
-test("active links reveal source, tasks keep their checkbox without changing data",t=>{
+test("active links stay compact, tasks keep their checkbox without changing data",t=>{
   const link=notebook(t,"Google=https://google.com");
   assert.equal(link.editor.textContent,"Google");
   link.key("ArrowLeft");
-  assert.equal(link.editor.textContent,"Google=https://google.com");
-  assert.equal(link.editor.querySelector(".named"),null);
+  assert.equal(link.editor.textContent,"Google");
+  assert.equal(link.editor.querySelector(".named").textContent,"Google");
   for(let i=0;i<"Google=https://google.com".length;i++)link.key("ArrowRight");
   assert.equal(link.editor.querySelector(".named").textContent,"Google");
   link.key("Enter");
@@ -432,7 +433,7 @@ test("Escape first dismisses autocomplete, then blurs and renders clean source",
   assert.equal(source(),"@");
   const link=notebook(t,"Google=https://google.com");
   link.key("ArrowLeft");
-  assert.equal(link.editor.textContent,"Google=https://google.com");
+  assert.equal(link.editor.textContent,"Google");
   link.key("Escape");
   assert.notEqual(link.window.document.activeElement,link.editor);
   assert.equal(link.editor.querySelector(".named").textContent,"Google");
@@ -496,7 +497,7 @@ test("pasted article links get meaningful labels with no changes to the target a
   const event=new window.Event("paste",{bubbles:true,cancelable:true});
   Object.defineProperty(event,"clipboardData",{value:{getData:type=>type==="text/plain"?url:""}});
   editor.dispatchEvent(event);
-  assert.equal(source(),"Peter Thiel="+url);
+  assert.equal(source(),"[Peter Thiel]("+url+")");
   key("Enter");
   assert.equal(editor.querySelector(".named").textContent,"Peter Thiel");
   click(editor.querySelector(".named"));assert.equal(opened[0][0],url);
@@ -507,7 +508,7 @@ test("a copied HTML link uses its real title instead of the URL slug",t=>{
   const event=new window.Event("paste",{bubbles:true,cancelable:true});
   Object.defineProperty(event,"clipboardData",{value:{getData:type=>type==="text/plain"?"A very helpful article":'<a href="'+url+'">A very helpful article</a>'}});
   editor.dispatchEvent(event);
-  assert.equal(source(),"A very helpful article="+url);
+  assert.equal(source(),"[A very helpful article]("+url+")");
 });
 
 test("Cmd/Ctrl+K creates a link and Option-click edits it in the same popup",t=>{
@@ -519,14 +520,14 @@ test("Cmd/Ctrl+K creates a link and Option-click edits it in the same popup",t=>
   assert.equal(window.document.activeElement,form.querySelector("[name=url]"));
   form.querySelector("[name=url]").value="https://en.wikipedia.org/wiki/Peter_Thiel";
   form.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
-  assert.equal(source(),"Peter Thiel=https://en.wikipedia.org/wiki/Peter_Thiel");
+  assert.equal(source(),"[Peter Thiel](https://en.wikipedia.org/wiki/Peter_Thiel)");
   assert.equal(form.hidden,true);
   click(editor.querySelector(".named"),true);
   assert.equal(form.hidden,false);
   form.querySelector("[name=label]").value="Peter";
   form.querySelector("[name=url]").value="https://example.com/article";
   form.dispatchEvent(new window.Event("submit",{bubbles:true,cancelable:true}));
-  assert.equal(source(),"Peter=https://example.com/article");
+  assert.equal(source(),"[Peter](https://example.com/article)");
   assert.equal(opened.length,0);
   click(editor.querySelector(".named"));
   assert.equal(opened[0][0],"https://example.com/article");
@@ -596,7 +597,7 @@ test("YouTube paste looks up only the video ID and preserves exact URL and title
   const event=new window.Event("paste",{bubbles:true,cancelable:true});
   Object.defineProperty(event,"clipboardData",{value:{getData:type=>type==="text/plain"?url:""}});
   editor.dispatchEvent(event);
-  assert.equal(source(),"YouTube="+url);
+  assert.equal(source(),"[YouTube]("+url+")");
   assert.equal(request.url.origin,"https://www.youtube.com");
   assert.equal(request.url.pathname,"/oembed");
   assert.equal(request.url.searchParams.get("url"),"https://www.youtube.com/watch?v=GZ5yON9Bhpk");
@@ -620,7 +621,7 @@ test("failed YouTube lookup keeps the original link, manual edit and deleted lin
     Object.defineProperty(e,"clipboardData",{value:{getData:type=>type==="text/plain"?url:""}});
     editor.dispatchEvent(e);
   }
-  paste();resolve({ok:false});await new Promise(r=>setTimeout(r,0));assert.equal(source(),"YouTube="+url);
+  paste();resolve({ok:false});await new Promise(r=>setTimeout(r,0));assert.equal(source(),"[YouTube]("+url+")");
   key("a",{ctrlKey:true});key("Backspace");paste();key("a",{ctrlKey:true});key("Backspace");
   resolve({ok:true,json:async()=>({title:"Do not resurrect"})});
   await new Promise(r=>setTimeout(r,0));assert.equal(source(),"");
@@ -823,4 +824,67 @@ test("splitting a formatted task keeps both task markers and emphasis",t=>{
   assert.equal(editor.querySelectorAll(".task").length,2);
   assert.equal(editor.querySelectorAll("strong").length,2);
   assert.equal(source().replace(/[-*\n]/g,""),"Coffee");
+});
+
+test("backspace at a heading removes the preceding blank line, never its marker",t=>{
+  const {editor,key,source}=notebook(t,"Intro\n\n#Weekend plans\nDetails");
+  const view=EditorView.findFromDOM(editor);
+  assert.ok(view);
+  editor.focus();
+  view.dispatch({selection:{anchor:"Intro\n\n#".length}});
+  key("Backspace");
+  assert.equal(source(),"Intro\n#Weekend plans\nDetails");
+  assert.equal(editor.querySelector(".heading").textContent,"Weekend plans");
+  key("Backspace"); // A nonblank previous line is preserved below the heading.
+  assert.equal(source(),"#Weekend plans\nIntro\nDetails");
+  key("z",{ctrlKey:true});
+  assert.equal(source(),"Intro\n#Weekend plans\nDetails");
+  key("z",{ctrlKey:true});
+  assert.equal(source(),"Intro\n\n#Weekend plans\nDetails");
+});
+
+test("forward Delete at a heading start deletes visible text, not its marker",t=>{
+  const {editor,key,source}=notebook(t,"#Weekend plans");
+  const view=EditorView.findFromDOM(editor);
+  editor.focus();view.dispatch({selection:{anchor:1}});
+  key("Delete");
+  assert.equal(source(),"#eekend plans");
+  assert.equal(editor.querySelector(".heading").textContent,"eekend plans");
+});
+
+test("the open line toolbar uses D to delete the targeted section",async t=>{
+  const {editor,key,source,window}=notebook(t,"#Heading\nBody\n#Next\nTail");
+  const view=EditorView.findFromDOM(editor);
+  editor.focus();view.dispatch({selection:{anchor:0,head:8}});
+  await Promise.resolve();await Promise.resolve();
+  const menu=window.document.querySelector("#line-actions");
+  assert.equal(menu.hidden,false);
+  key("d");
+  assert.equal(source(),"#Next\nTail");
+  assert.equal(menu.hidden,true);
+  key("z",{ctrlKey:true});
+  assert.equal(source(),"#Heading\nBody\n#Next\nTail");
+});
+
+test("moving from a link into its toolbar keeps the destination visible",async t=>{
+  const {editor,window}=notebook(t,"Article=https://example.com/story?x=1");
+  const view=EditorView.findFromDOM(editor);
+  const rect={left:0,top:0,right:600,bottom:24,width:600,height:24};
+  view.contentDOM.getBoundingClientRect=()=>rect;
+  Object.defineProperty(view,"documentTop",{get:()=>0,configurable:true});
+  view.lineBlockAtHeight=()=>({from:0,to:37,top:0,bottom:24});
+  view.lineBlockAt=()=>({from:0,to:37,top:0,bottom:24});
+  window.Range.prototype.getClientRects=()=>[{left:10,right:110,top:0,bottom:24,width:100,height:24}];
+  window.Range.prototype.getBoundingClientRect=()=>rect;
+  const move=(node,x,y)=>node.dispatchEvent(new window.MouseEvent("pointermove",{bubbles:true,clientX:x,clientY:y}));
+  move(editor.querySelector(".named"),50,10);
+  await new Promise(r=>setTimeout(r,420));
+  const menu=window.document.querySelector("#line-actions"),preview=window.document.querySelector("#preview");
+  assert.equal(menu.hidden,false);
+  assert.equal(preview.hidden,false);
+  assert.equal(preview.textContent,"https://example.com/story?x=1");
+  move(editor.querySelector(".cm-line"),150,20);
+  move(menu.querySelector('[data-line="copy-line"]'),150,30);
+  assert.equal(preview.hidden,false);
+  assert.equal(preview.textContent,"https://example.com/story?x=1");
 });

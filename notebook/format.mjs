@@ -300,14 +300,12 @@ export async function youtubeTitle(id) {
   }catch{return null;}
 }
 
+// Link notation is an internal serialization, not an editing interface. The
+// link toolbar owns label/URL editing; never create new label=URL pairs.
 export function titledLink(title,value) {
-  const label=String(title).replace(/\s+/g," ").trim();
-  const named=label+"="+value;
-  if(linePair(named)?.value===value && linePair(named)?.label===label)return named;
-  // Markdown representation preserves punctuation that named syntax cannot.
-  if(!/[()]/.test(value))return "["+label.replace(/[\\\]]/g,"\\$&")+"]("+value+")";
-  const fallback=safeLinkLabel(label);
-  return fallback && linePair(fallback+"="+value)?.value===value?fallback+"="+value:null;
+  const label=String(title??"").replace(/\s+/g," ").trim();
+  if(!label || !webAddress(value))return null;
+  return "["+label.replace(/[\\\]]/g,"\\$&")+"]("+value+")";
 }
 
 export async function pastedLinkTitle(value) {

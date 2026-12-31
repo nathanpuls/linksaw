@@ -1,4 +1,4 @@
-import {webAddress, safeLinkLabel, compactLabel} from "./format.mjs";
+import {webAddress, safeLinkLabel, compactLabel, titledLink} from "./format.mjs";
 
 export const CAPTURE_KEY="linksaw.capture.v1";
 
@@ -14,7 +14,7 @@ export function captureText(params,token){
   let link="";
   if(url){
     const label=safeLinkLabel(params.get("title"))||compactLabel(url);
-    link=label+"="+source;
+    link=titledLink(label,source);
   }
   if(!text&&!link)return null;
   return [text,link].filter(Boolean).join("\n");
